@@ -1,0 +1,378 @@
+{
+  "id": "svfHealthcheck01",
+  "name": "SVF 21 · Healthcheck (config, services, pipeline)",
+  "nodes": [
+    {
+      "parameters": {
+        "content": "## 21 Healthcheck\nКаждое утро до генерации: конфиг, диск/FFmpeg/шрифт/права, Shlink, LLM API, зависшие статусы, очередь. Чистит старые raw/img (`SVF_MEDIA_RETENTION_DAYS`).\nВ Telegram пишет только при проблемах; ручной запуск — всегда.",
+        "width": 600,
+        "height": 200,
+        "color": 7
+      },
+      "id": "fd5add4c-d5f1-5ce5-b3f0-32b736f8973d",
+      "name": "Readme",
+      "type": "n8n-nodes-base.stickyNote",
+      "typeVersion": 1,
+      "position": [
+        -80,
+        -300
+      ]
+    },
+    {
+      "parameters": {
+        "rule": {
+          "interval": [
+            {
+              "field": "cronExpression",
+              "expression": "30 8 * * *"
+            }
+          ]
+        }
+      },
+      "id": "c388bc82-5dd9-544c-ad92-804f4076bbe6",
+      "name": "Every day 08:30",
+      "type": "n8n-nodes-base.scheduleTrigger",
+      "typeVersion": 1.2,
+      "position": [
+        0,
+        0
+      ]
+    },
+    {
+      "parameters": {},
+      "id": "fa4ae88d-a1e1-5922-aa0f-43b1833f865e",
+      "name": "Run manually",
+      "type": "n8n-nodes-base.manualTrigger",
+      "typeVersion": 1,
+      "position": [
+        0,
+        180
+      ]
+    },
+    {
+      "parameters": {
+        "jsCode": "// Валидация конфигурации (.env → $env). Секреты здесь не читаются.\nconst e = $env;\nconst issues = [], warnings = [];\nconst val = k => String(e[k] ?? '').trim();\nfor (const k of ['SVF_PUBLISH_MODE', 'SVF_TELEGRAM_ADMIN_CHAT_ID', 'SVF_LLM_BASE_URL', 'SVF_LLM_MODEL', 'SVF_MEDIA_DIR', 'SVF_SHLINK_BASE_URL'])\n  if (!val(k)) issues.push(`${k} не задан`);\nif (val('SVF_PUBLISH_MODE') && !['dry_run', 'manual', 'api'].includes(val('SVF_PUBLISH_MODE')))\n  issues.push(`SVF_PUBLISH_MODE=\"${val('SVF_PUBLISH_MODE')}\" (ожидается dry_run | manual | api)`);\nif (val('SVF_TELEGRAM_ADMIN_CHAT_ID') && !/^-?\\d{5,15}$/.test(val('SVF_TELEGRAM_ADMIN_CHAT_ID')))\n  issues.push('SVF_TELEGRAM_ADMIN_CHAT_ID должен быть числом');\nconst test = val('SVF_TEST_MODE') === 'true';\nif (test) warnings.push('SVF_TEST_MODE=true — разрешены http://127.0.0.1 (только для e2e-стенда, не для продакшена)');\nif (val('SVF_LLM_BASE_URL') && !/^https:\\/\\//.test(val('SVF_LLM_BASE_URL')) && !test) issues.push('SVF_LLM_BASE_URL должен быть https');\nconst known = ['pinterest', 'tiktok', 'youtube', 'instagram'];\nconst plats = val('SVF_PLATFORMS').split(',').map(s => s.trim().toLowerCase()).filter(Boolean);\nconst unknown = plats.filter(p => !known.includes(p));\nif (unknown.length) warnings.push(`SVF_PLATFORMS: неизвестные платформы ${unknown.join(', ')}`);\nif (!plats.includes('pinterest')) issues.push('SVF_PLATFORMS не содержит pinterest (единственная реализованная платформа)');\nif (val('SVF_PUBLISH_MODE') === 'api' || val('SVF_PINTEREST_ANALYTICS') === 'true') {\n  const b = val('SVF_PINTEREST_BOARD_ID');\n  if (!/^\\d{6,25}$/.test(b) || /^0+$/.test(b)) issues.push('SVF_PINTEREST_BOARD_ID не задан (нужен для api)');\n  if (/sandbox/.test(val('SVF_PINTEREST_API_BASE'))) warnings.push('Pinterest sandbox: пины и аналитика не публичны');\n}\nif (val('SVF_AMAZON_TAG') && !/^[a-z0-9-]{3,}-2[0-9]$/i.test(val('SVF_AMAZON_TAG')))\n  warnings.push('SVF_AMAZON_TAG обычно вида name-21');\nfor (const k of ['SVF_COST_INFRA_MONTH', 'SVF_COST_TOOLS_MONTH', 'SVF_HOURLY_RATE', 'SVF_MANUAL_MINUTES_PER_VIDEO',\n                 'SVF_BASELINE_MINUTES_PER_VIDEO', 'SVF_LLM_PRICE_IN_PER_1M', 'SVF_LLM_PRICE_OUT_PER_1M', 'SVF_MEDIA_RETENTION_DAYS'])\n  if (val(k) && !Number.isFinite(Number(val(k)))) warnings.push(`${k}=\"${val(k)}\" не число`);\nreturn [{ json: { issues, warnings } }];"
+      },
+      "id": "8ecf593f-9739-5fb7-a338-6f1a181fbdbf",
+      "name": "Config check",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        220,
+        80
+      ]
+    },
+    {
+      "parameters": {
+        "executeOnce": true,
+        "command": "=sh /data/scripts/healthcheck.sh {{ $env.SVF_MEDIA_DIR }} {{ Number($env.SVF_MEDIA_RETENTION_DAYS || 14) || 0 }}"
+      },
+      "id": "298a94af-cb5d-542d-8e24-5b139e6278be",
+      "name": "Disk & media",
+      "type": "n8n-nodes-base.executeCommand",
+      "typeVersion": 1,
+      "position": [
+        440,
+        80
+      ],
+      "onError": "continueRegularOutput"
+    },
+    {
+      "parameters": {
+        "url": "={{ $env.SVF_SHLINK_BASE_URL }}/rest/health",
+        "options": {
+          "timeout": 5000
+        }
+      },
+      "id": "812977b0-1947-581e-a35e-9ef1dc3c63e6",
+      "name": "Shlink health",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        660,
+        80
+      ],
+      "onError": "continueRegularOutput",
+      "executeOnce": true
+    },
+    {
+      "parameters": {
+        "url": "={{ $env.SVF_LLM_BASE_URL }}/models",
+        "authentication": "genericCredentialType",
+        "genericAuthType": "httpHeaderAuth",
+        "options": {
+          "timeout": 10000
+        }
+      },
+      "id": "04da3b52-f52c-5d3b-938f-0a0199d67095",
+      "name": "LLM: list models",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        880,
+        80
+      ],
+      "credentials": {
+        "httpHeaderAuth": {
+          "id": "svfCredLlmApiKey",
+          "name": "SVF LLM API Key"
+        }
+      },
+      "onError": "continueRegularOutput",
+      "executeOnce": true
+    },
+    {
+      "parameters": {
+        "resource": "row",
+        "operation": "get",
+        "dataTableId": {
+          "__rl": true,
+          "mode": "name",
+          "value": "svf_products"
+        },
+        "matchType": "allConditions",
+        "filters": {
+          "conditions": []
+        },
+        "returnAll": true
+      },
+      "id": "cbaaf2bd-c8eb-532a-9272-dc702539ca10",
+      "name": "Pipeline state",
+      "type": "n8n-nodes-base.dataTable",
+      "typeVersion": 1.1,
+      "position": [
+        1100,
+        80
+      ],
+      "alwaysOutputData": true,
+      "onError": "continueRegularOutput",
+      "executeOnce": true
+    },
+    {
+      "parameters": {
+        "jsCode": "// Сводим проверки в отчёт. Алерт — при проблемах; при ручном запуске — всегда.\nconst n = v => (Number.isFinite(Number(v)) ? Number(v) : 0);\nconst cfg = $('Config check').first().json;\nconst issues = [...cfg.issues], warnings = [...cfg.warnings], ok = [];\n// 1) Диск, медиа, FFmpeg (healthcheck.sh печатает JSON)\nconst hc = $('Disk & media').first().json;\nlet sys = null;\ntry { sys = JSON.parse(String(hc.stdout ?? '').trim().split('\\n').pop()); } catch (e) { issues.push('healthcheck.sh: ' + String(hc.error ?? hc.stderr ?? 'нет вывода').slice(0, 200)); }\nif (sys) {\n  if (!sys.writable) issues.push(`${sys.media_dir} недоступна для записи (chown 1000:1000)`);\n  if (!sys.ffmpeg) issues.push('FFmpeg не найден в контейнере');\n  if (!sys.font) issues.push('Шрифт для баннера не найден');\n  if (n(sys.disk_used_pct) >= 90) issues.push(`Диск заполнен на ${sys.disk_used_pct}%`);\n  else if (n(sys.disk_used_pct) >= 80) warnings.push(`Диск заполнен на ${sys.disk_used_pct}%`);\n  if (n(sys.music_files) === 0) warnings.push('media/music пуста — останется исходный звук');\n  ok.push(`диск ${sys.disk_used_pct}% · медиа ${sys.media_mb} MB · удалено старых файлов: ${sys.deleted}`);\n}\n// 2) Shlink и LLM (ошибка → в $json.error)\nconst shl = $('Shlink health').first().json;\nif (shl.error || (shl.status && shl.status !== 'pass')) issues.push('Shlink недоступен: ' + String(shl.error?.message ?? shl.error ?? shl.status).slice(0, 150));\nelse ok.push('Shlink: pass');\nconst llm = $('LLM: list models').first().json;\nif (llm.error) issues.push('LLM API: ' + String(llm.error?.message ?? llm.error).slice(0, 150) + ' (ключ/лимит?)');\nelse ok.push('LLM API: ok');\n// 3) Конвейер: очередь, зависшие статусы, хронические ошибки\nconst rows = $('Pipeline state').all().map(i => i.json).filter(r => r && r.id);\nconst by = rows.reduce((a, r) => (a[r.status] = (a[r.status] || 0) + 1, a), {});\nconst ageH = r => (Date.now() - Date.parse(r.updatedAt || r.createdAt || 0)) / 36e5;\nconst stuck = rows.filter(r => r.status === 'rendering' && ageH(r) > 1);\nif (stuck.length) issues.push(`Зависли в rendering > 1 ч: ${stuck.map(r => '#P' + r.id).join(', ')} (верни статус scripted)`);\nconst waiting = rows.filter(r => r.status === 'scripted' && ageH(r) > 72);\nif (waiting.length) warnings.push(`Ждут видео > 3 дней: ${waiting.map(r => '#P' + r.id).join(', ')}`);\nif (!by.new) warnings.push('Очередь пуста: нет товаров со статусом new');\nif (by.script_failed) warnings.push(`script_failed: ${by.script_failed} (проверь error, верни в new)`);\nconst summary = Object.entries(by).map(([k, v]) => `${k}: ${v}`).join(' · ') || 'нет товаров';\nlet isManual = false;\ntry { isManual = $('Run manually').isExecuted; } catch (e) { isManual = false; }\nconst esc = s => String(s ?? '').replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;');\nconst icon = issues.length ? '🔴' : warnings.length ? '🟡' : '🟢';\nconst text = [`${icon} <b>Healthcheck</b>`,\n  ...issues.map(x => '❌ ' + esc(x)), ...warnings.map(x => '⚠️ ' + esc(x)), ...ok.map(x => '✅ ' + esc(x)),\n  `📦 ${esc(summary)}`].join('\\n').slice(0, 3900);\nreturn [{ json: { notify: issues.length > 0 || isManual, issues, warnings, text, status: icon } }];"
+      },
+      "id": "aa089e76-a60f-5593-a271-7cce678d53a6",
+      "name": "Evaluate",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        1320,
+        80
+      ]
+    },
+    {
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "loose",
+            "version": 2
+          },
+          "conditions": [
+            {
+              "id": "63d68d8a-9a53-511c-bf9a-3472d0bc3e61",
+              "leftValue": "={{ $json.notify }}",
+              "operator": {
+                "type": "boolean",
+                "operation": "true",
+                "singleValue": true
+              }
+            }
+          ],
+          "combinator": "and"
+        },
+        "options": {}
+      },
+      "id": "6848832c-066e-5fb3-8e87-b0836a3f9e1b",
+      "name": "Notify?",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2.2,
+      "position": [
+        1540,
+        80
+      ]
+    },
+    {
+      "parameters": {
+        "resource": "row",
+        "operation": "insert",
+        "dataTableId": {
+          "__rl": true,
+          "mode": "name",
+          "value": "svf_events"
+        },
+        "columns": {
+          "mappingMode": "defineBelow",
+          "value": {
+            "ts": "={{ $now.toISO() }}",
+            "event": "healthcheck",
+            "product_id": "={{ Number(0) || 0 }}",
+            "workflow": "={{ $workflow.name }}",
+            "detail": "={{ $json.status + ' issues=' + $json.issues.length + ' warnings=' + $json.warnings.length }}",
+            "value": "={{ Number($json.issues.length) || 0 }}"
+          },
+          "matchingColumns": [],
+          "schema": [],
+          "attemptToConvertTypes": false,
+          "convertFieldsToString": false
+        },
+        "options": {}
+      },
+      "id": "21cb7f84-d951-5a70-a33b-ca62aedb353b",
+      "name": "Log: healthcheck",
+      "type": "n8n-nodes-base.dataTable",
+      "typeVersion": 1.1,
+      "position": [
+        1540,
+        260
+      ],
+      "onError": "continueRegularOutput"
+    },
+    {
+      "parameters": {
+        "chatId": "={{ $env.SVF_TELEGRAM_ADMIN_CHAT_ID }}",
+        "text": "={{ $json.text }}",
+        "additionalFields": {
+          "appendAttribution": false,
+          "parse_mode": "HTML",
+          "disable_web_page_preview": true
+        }
+      },
+      "id": "b15834ac-8aa8-5509-a724-1edc8d19e779",
+      "name": "Telegram: health report",
+      "type": "n8n-nodes-base.telegram",
+      "typeVersion": 1.2,
+      "position": [
+        1760,
+        0
+      ],
+      "credentials": {
+        "telegramApi": {
+          "id": "svfCredTelegram1",
+          "name": "SVF Telegram Bot"
+        }
+      },
+      "webhookId": "3aea0bf3-7a03-5603-848d-3a99f30498ee"
+    }
+  ],
+  "connections": {
+    "Every day 08:30": {
+      "main": [
+        [
+          {
+            "node": "Config check",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Run manually": {
+      "main": [
+        [
+          {
+            "node": "Config check",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Config check": {
+      "main": [
+        [
+          {
+            "node": "Disk & media",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Disk & media": {
+      "main": [
+        [
+          {
+            "node": "Shlink health",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Shlink health": {
+      "main": [
+        [
+          {
+            "node": "LLM: list models",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "LLM: list models": {
+      "main": [
+        [
+          {
+            "node": "Pipeline state",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Pipeline state": {
+      "main": [
+        [
+          {
+            "node": "Evaluate",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Evaluate": {
+      "main": [
+        [
+          {
+            "node": "Notify?",
+            "type": "main",
+            "index": 0
+          },
+          {
+            "node": "Log: healthcheck",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Notify?": {
+      "main": [
+        [
+          {
+            "node": "Telegram: health report",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "settings": {
+    "executionOrder": "v1",
+    "saveManualExecutions": true,
+    "timezone": "Europe/Berlin",
+    "errorWorkflow": "svfErrorHandler1"
+  },
+  "active": false,
+  "pinData": {},
+  "tags": [],
+  "meta": {
+    "templateCredsSetupCompleted": false
+  }
+}

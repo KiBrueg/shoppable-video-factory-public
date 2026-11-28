@@ -1,0 +1,46 @@
+name: CI
+on: [push, pull_request]
+jobs:
+  static:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with: { node-version: 22 }
+      - name: Generated workflows are up to date
+        run: python3 tools/build_workflows.py && git diff --exit-code workflows/
+      - name: Lint workflows
+        run: node tools/lint_workflows.js workflows
+      - name: Unit tests (Code nodes, KPI engine)
+        run: node --test tests/*.test.js
+      - name: Validate against n8n node descriptions
+        run: npm install --no-save --ignore-scripts n8n-nodes-base@2.49.8 n8n-workflow@2.49.6 n8n-core@2.49.8 && node tools/validate_workflows.js workflows
+      - name: Dashboard demo data is up to date (same KPI code as SVF 22)
+        run: node tools/demo_kpi.js && git diff --exit-code docs/dashboard/
+      - name: ShellCheck
+        run: shellcheck -s sh scripts/*.sh tests/*.sh
+      - name: docker compose config
+        run: docker compose --env-file .env.example config -q
+  media:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - run: sudo apt-get update && sudo apt-get install -y ffmpeg fonts-dejavu-core dash
+      - run: sh tests/banner.test.sh && SHELL_UNDER_TEST=dash sh tests/banner.test.sh
+  e2e:
+    runs-on: ubuntu-latest
+    needs: [static, media]
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with: { node-version: 22 }
+      - run: sudo apt-get update && sudo apt-get install -y ffmpeg
+      - name: E2E in real n8n (Docker) with mocked Telegram/LLM/Shlink/Pinterest
+        run: node tests/e2e/run_e2e.js
+  secrets:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with: { fetch-depth: 0 }
+      - uses: gitleaks/gitleaks-action@v2
+        env: { GITHUB_TOKEN: "${{ secrets.GITHUB_TOKEN }}" }

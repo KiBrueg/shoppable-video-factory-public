@@ -1,0 +1,6 @@
+# Shell-скрипты исполняются в Linux-контейнере: только LF
+*.sh   text eol=lf
+*.yml  text eol=lf
+*.json text eol=lf
+Dockerfile text eol=lf
+*.png  binary

@@ -1,0 +1,532 @@
+{
+  "id": "svfSetup00000001",
+  "name": "SVF 00 · Setup (Data Tables + demo)",
+  "nodes": [
+    {
+      "parameters": {
+        "content": "## 00 Setup\nЗапусти вручную (повторный запуск безопасен).\nСоздаёт Data Tables **svf_products**, **svf_personas**, **svf_events** (если их нет) и один раз добавляет демо-товар и демо-типаж.\nСвои типажи из TikTok заноси в svf_personas с числом просмотров — по нему считается априорный вес при выборе.\nСвои товары добавляй прямо в Data Table со статусом `new`.",
+        "width": 460,
+        "height": 220,
+        "color": 7
+      },
+      "id": "ec35cf3b-a786-5015-b9e7-8d310dde4482",
+      "name": "Readme",
+      "type": "n8n-nodes-base.stickyNote",
+      "typeVersion": 1,
+      "position": [
+        -80,
+        -280
+      ]
+    },
+    {
+      "parameters": {},
+      "id": "fbf037d3-a747-59fd-b29e-442cb1ae09d8",
+      "name": "Run once",
+      "type": "n8n-nodes-base.manualTrigger",
+      "typeVersion": 1,
+      "position": [
+        0,
+        0
+      ]
+    },
+    {
+      "parameters": {
+        "executeOnce": true,
+        "command": "=sh /data/scripts/healthcheck.sh {{ $env.SVF_MEDIA_DIR }} 0"
+      },
+      "id": "d4faabf2-734d-5038-b353-c95392077914",
+      "name": "Prepare media folders",
+      "type": "n8n-nodes-base.executeCommand",
+      "typeVersion": 1,
+      "position": [
+        0,
+        200
+      ]
+    },
+    {
+      "parameters": {
+        "resource": "table",
+        "operation": "create",
+        "tableName": "svf_products",
+        "columns": {
+          "column": [
+            {
+              "name": "status",
+              "type": "string"
+            },
+            {
+              "name": "product_url",
+              "type": "string"
+            },
+            {
+              "name": "title",
+              "type": "string"
+            },
+            {
+              "name": "price",
+              "type": "string"
+            },
+            {
+              "name": "image_url",
+              "type": "string"
+            },
+            {
+              "name": "niche",
+              "type": "string"
+            },
+            {
+              "name": "hook",
+              "type": "string"
+            },
+            {
+              "name": "script",
+              "type": "string"
+            },
+            {
+              "name": "video_prompt",
+              "type": "string"
+            },
+            {
+              "name": "pin_title",
+              "type": "string"
+            },
+            {
+              "name": "pin_description",
+              "type": "string"
+            },
+            {
+              "name": "short_url",
+              "type": "string"
+            },
+            {
+              "name": "short_code",
+              "type": "string"
+            },
+            {
+              "name": "video_path",
+              "type": "string"
+            },
+            {
+              "name": "pin_id",
+              "type": "string"
+            },
+            {
+              "name": "published_at",
+              "type": "string"
+            },
+            {
+              "name": "clicks",
+              "type": "number"
+            },
+            {
+              "name": "error",
+              "type": "string"
+            },
+            {
+              "name": "persona",
+              "type": "string"
+            },
+            {
+              "name": "image_prompt",
+              "type": "string"
+            },
+            {
+              "name": "attempts",
+              "type": "number"
+            },
+            {
+              "name": "llm_tokens",
+              "type": "number"
+            },
+            {
+              "name": "llm_cost",
+              "type": "number"
+            },
+            {
+              "name": "scripted_at",
+              "type": "string"
+            },
+            {
+              "name": "rendered_at",
+              "type": "string"
+            },
+            {
+              "name": "approved_at",
+              "type": "string"
+            },
+            {
+              "name": "impressions",
+              "type": "number"
+            },
+            {
+              "name": "video_views",
+              "type": "number"
+            },
+            {
+              "name": "saves",
+              "type": "number"
+            },
+            {
+              "name": "outbound_clicks",
+              "type": "number"
+            },
+            {
+              "name": "metrics_at",
+              "type": "string"
+            }
+          ]
+        },
+        "options": {
+          "createIfNotExists": true
+        }
+      },
+      "id": "d077e842-f794-5e07-84fa-c050dff1917e",
+      "name": "Create table svf_products",
+      "type": "n8n-nodes-base.dataTable",
+      "typeVersion": 1.1,
+      "position": [
+        220,
+        0
+      ]
+    },
+    {
+      "parameters": {
+        "resource": "table",
+        "operation": "create",
+        "tableName": "svf_personas",
+        "columns": {
+          "column": [
+            {
+              "name": "name",
+              "type": "string"
+            },
+            {
+              "name": "look",
+              "type": "string"
+            },
+            {
+              "name": "setting",
+              "type": "string"
+            },
+            {
+              "name": "dance_style",
+              "type": "string"
+            },
+            {
+              "name": "reference_image",
+              "type": "string"
+            },
+            {
+              "name": "tiktok_views",
+              "type": "number"
+            },
+            {
+              "name": "active",
+              "type": "boolean"
+            },
+            {
+              "name": "pins",
+              "type": "number"
+            },
+            {
+              "name": "avg_clicks",
+              "type": "number"
+            },
+            {
+              "name": "ctr",
+              "type": "number"
+            }
+          ]
+        },
+        "options": {
+          "createIfNotExists": true
+        }
+      },
+      "id": "01b9a8e0-71a7-561c-8bf1-f1bd2f4269b4",
+      "name": "Create table svf_personas",
+      "type": "n8n-nodes-base.dataTable",
+      "typeVersion": 1.1,
+      "position": [
+        440,
+        0
+      ]
+    },
+    {
+      "parameters": {
+        "resource": "table",
+        "operation": "create",
+        "tableName": "svf_events",
+        "columns": {
+          "column": [
+            {
+              "name": "ts",
+              "type": "string"
+            },
+            {
+              "name": "event",
+              "type": "string"
+            },
+            {
+              "name": "product_id",
+              "type": "number"
+            },
+            {
+              "name": "workflow",
+              "type": "string"
+            },
+            {
+              "name": "detail",
+              "type": "string"
+            },
+            {
+              "name": "value",
+              "type": "number"
+            }
+          ]
+        },
+        "options": {
+          "createIfNotExists": true
+        }
+      },
+      "id": "5a9fbe83-6006-5d38-ad4e-a9ff91cffc90",
+      "name": "Create table svf_events",
+      "type": "n8n-nodes-base.dataTable",
+      "typeVersion": 1.1,
+      "position": [
+        660,
+        0
+      ]
+    },
+    {
+      "parameters": {
+        "resource": "row",
+        "operation": "rowNotExists",
+        "dataTableId": {
+          "__rl": true,
+          "mode": "name",
+          "value": "svf_personas"
+        },
+        "matchType": "allConditions",
+        "filters": {
+          "conditions": [
+            {
+              "keyName": "name",
+              "condition": "eq",
+              "keyValue": "neon_brunette"
+            }
+          ]
+        }
+      },
+      "id": "593b9ffb-9335-5d22-a362-70267a912efe",
+      "name": "Demo persona missing?",
+      "type": "n8n-nodes-base.dataTable",
+      "typeVersion": 1.1,
+      "position": [
+        880,
+        0
+      ],
+      "executeOnce": true
+    },
+    {
+      "parameters": {
+        "resource": "row",
+        "operation": "insert",
+        "dataTableId": {
+          "__rl": true,
+          "mode": "name",
+          "value": "svf_personas"
+        },
+        "columns": {
+          "mappingMode": "defineBelow",
+          "value": {
+            "name": "neon_brunette",
+            "look": "fictional adult woman, long dark wavy hair, natural makeup, confident smile",
+            "setting": "night club, neon pink and blue lights, light haze, crowd blurred",
+            "dance_style": "relaxed hip sway, slow turn, hair flip, ends facing camera",
+            "reference_image": "media/personas/neon_brunette.png",
+            "tiktok_views": 12000,
+            "active": true,
+            "pins": 0,
+            "avg_clicks": 0,
+            "ctr": 0
+          },
+          "matchingColumns": [],
+          "schema": [],
+          "attemptToConvertTypes": false,
+          "convertFieldsToString": false
+        },
+        "options": {}
+      },
+      "id": "fe14be44-be3a-5143-a343-fdaa04d9d753",
+      "name": "Insert demo persona",
+      "type": "n8n-nodes-base.dataTable",
+      "typeVersion": 1.1,
+      "position": [
+        1100,
+        0
+      ]
+    },
+    {
+      "parameters": {
+        "resource": "row",
+        "operation": "rowNotExists",
+        "dataTableId": {
+          "__rl": true,
+          "mode": "name",
+          "value": "svf_products"
+        },
+        "matchType": "allConditions",
+        "filters": {
+          "conditions": [
+            {
+              "keyName": "product_url",
+              "condition": "eq",
+              "keyValue": "https://www.example-shop.de/p/kopfhoerer-anc-123"
+            }
+          ]
+        }
+      },
+      "id": "4b425c39-c160-5f66-9f56-f94d7c162343",
+      "name": "Demo product missing?",
+      "type": "n8n-nodes-base.dataTable",
+      "typeVersion": 1.1,
+      "position": [
+        880,
+        200
+      ],
+      "executeOnce": true
+    },
+    {
+      "parameters": {
+        "resource": "row",
+        "operation": "insert",
+        "dataTableId": {
+          "__rl": true,
+          "mode": "name",
+          "value": "svf_products"
+        },
+        "columns": {
+          "mappingMode": "defineBelow",
+          "value": {
+            "status": "new",
+            "product_url": "https://www.example-shop.de/p/kopfhoerer-anc-123",
+            "title": "Kabellose Kopfhörer ANC, 40 h Akku",
+            "price": "29,99 €",
+            "image_url": "https://picsum.photos/seed/svf-headphones/800/800",
+            "niche": "gadgets",
+            "clicks": 0,
+            "attempts": 0
+          },
+          "matchingColumns": [],
+          "schema": [],
+          "attemptToConvertTypes": false,
+          "convertFieldsToString": false
+        },
+        "options": {}
+      },
+      "id": "5459d0f4-bde9-5e52-8230-bdf66dbf3ba8",
+      "name": "Insert demo product",
+      "type": "n8n-nodes-base.dataTable",
+      "typeVersion": 1.1,
+      "position": [
+        1100,
+        200
+      ]
+    }
+  ],
+  "connections": {
+    "Run once": {
+      "main": [
+        [
+          {
+            "node": "Prepare media folders",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Prepare media folders": {
+      "main": [
+        [
+          {
+            "node": "Create table svf_products",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Create table svf_products": {
+      "main": [
+        [
+          {
+            "node": "Create table svf_personas",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Create table svf_personas": {
+      "main": [
+        [
+          {
+            "node": "Create table svf_events",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Create table svf_events": {
+      "main": [
+        [
+          {
+            "node": "Demo persona missing?",
+            "type": "main",
+            "index": 0
+          },
+          {
+            "node": "Demo product missing?",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Demo persona missing?": {
+      "main": [
+        [
+          {
+            "node": "Insert demo persona",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Demo product missing?": {
+      "main": [
+        [
+          {
+            "node": "Insert demo product",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "settings": {
+    "executionOrder": "v1",
+    "saveManualExecutions": true,
+    "timezone": "Europe/Berlin"
+  },
+  "active": false,
+  "pinData": {},
+  "tags": [],
+  "meta": {
+    "templateCredsSetupCompleted": false
+  }
+}

@@ -1,0 +1,1712 @@
+{
+  "id": "svfTgRouter00001",
+  "name": "SVF 02 · Telegram router (video → banner → approval, commands)",
+  "nodes": [
+    {
+      "parameters": {
+        "content": "## 02 Telegram router\nВидео (ответ на промпт или подпись `#P<id>`) → валидация → баннер FFmpeg (+ лицензированная музыка) → ссылка (Amazon — прямая с тегом, остальные — Shlink, при сбое Shlink — длинная ссылка) → превью → ✅/❌ → **SVF 10 · Publish**.\nКоманды: `/stats [дней]`, `/revenue <сумма> [#P<id>]`, `/pin #P<id> <url>`, `/help`.\nДоступ — только чат из `SVF_TELEGRAM_ADMIN_CHAT_ID` (фильтр в триггере + проверка в коде).",
+        "width": 640,
+        "height": 280,
+        "color": 7
+      },
+      "id": "b55b5c4e-50bc-5776-bfc9-47a06bdde3c5",
+      "name": "Readme",
+      "type": "n8n-nodes-base.stickyNote",
+      "typeVersion": 1,
+      "position": [
+        -80,
+        -400
+      ]
+    },
+    {
+      "parameters": {
+        "updates": [
+          "message"
+        ],
+        "additionalFields": {
+          "download": true,
+          "chatIds": "={{ $env.SVF_TELEGRAM_ADMIN_CHAT_ID }}"
+        }
+      },
+      "id": "fa8c86b0-ad6a-540c-abf2-524f4fce0d60",
+      "name": "Telegram Trigger",
+      "type": "n8n-nodes-base.telegramTrigger",
+      "typeVersion": 1.2,
+      "position": [
+        0,
+        0
+      ],
+      "credentials": {
+        "telegramApi": {
+          "id": "svfCredTelegram1",
+          "name": "SVF Telegram Bot"
+        }
+      },
+      "webhookId": "1543f898-2997-58c5-a578-fc21033b781b"
+    },
+    {
+      "parameters": {
+        "jsCode": "// Единственная точка входа из Telegram (у бота может быть только один webhook).\n// Проверяем отправителя, определяем действие: video | revenue | pin | stats | help | reply | ignore.\nconst msg = $json.message ?? {};\nconst adminChat = String($env.SVF_TELEGRAM_ADMIN_CHAT_ID ?? '').trim();\nconst chatId = String(msg.chat?.id ?? '');\nconst own = String(msg.text ?? msg.caption ?? '').trim();\nconst ctx = [msg.caption, msg.text, msg.reply_to_message?.text, msg.reply_to_message?.caption]\n  .filter(Boolean).join('\\n');\nconst pid = s => { const m = String(s).match(/#P(\\d{1,9})\\b/i); return m ? Number(m[1]) : null; };\nconst bin = $input.item.binary ?? {};\nconst file = msg.video ?? msg.animation ?? msg.document ?? null;\nconst isVideo = Boolean(msg.video || msg.animation ||\n  (msg.document && /^video\\//i.test(String(msg.document.mime_type ?? ''))));\nconst MAX_BYTES = 20 * 1024 * 1024;   // лимит скачивания Telegram Bot API\nconst HELP = 'Пришли видео ответом на сообщение с промптом (или с подписью #P<id>). Команды: /stats [дней], /revenue <сумма> [#P<id>], /pin #P<id> <ссылка на пин>, /help';\n\nconst out = { action: 'reply', reason: '', productId: null, chatId };\nif (!adminChat || chatId !== adminChat) {\n  out.action = 'ignore'; out.reason = 'unauthorized chat';\n} else if (!file && own.startsWith('/')) {\n  const [cmdRaw, ...args] = own.split(/\\s+/);\n  const cmd = cmdRaw.toLowerCase().replace(/@\\w+$/, '');\n  if (cmd === '/revenue') {\n    const amount = Number(String(args[0] ?? '').replace(',', '.'));\n    if (!Number.isFinite(amount) || amount <= 0 || amount > 100000) out.reason = 'Формат: /revenue 12,34 [#P<id>] [заметка]';\n    else Object.assign(out, {\n      action: 'revenue', amount: Math.round(amount * 100) / 100, productId: pid(own),\n      note: args.slice(1).filter(a => !/^#P\\d+$/i.test(a)).join(' ').slice(0, 200),\n    });\n  } else if (cmd === '/pin') {\n    const id = pid(own);\n    const m = own.match(/pinterest\\.[a-z.]+\\/pin\\/(\\d{6,25})/i) || own.match(/(?:^|\\s)(\\d{6,25})(?:\\s|$)/);\n    if (!id || !m) out.reason = 'Формат: /pin #P<id> https://www.pinterest.com/pin/<pin_id>/';\n    else Object.assign(out, { action: 'pin', productId: id, pinId: m[1] });\n  } else if (cmd === '/stats' || cmd === '/kpi') {\n    const d = parseInt(args[0], 10);\n    Object.assign(out, { action: 'stats', days: d > 0 && d <= 365 ? d : 7 });\n  } else {\n    Object.assign(out, { action: 'help', reason: HELP });   // /start, /help, неизвестная команда\n  }\n} else if (!file) {\n  out.reason = HELP;\n} else if (!isVideo) {\n  out.reason = 'Это не видео. Нужен mp4/mov в формате 9:16.';\n} else if (Number(file.file_size || 0) > MAX_BYTES) {\n  out.reason = 'Файл больше 20 MB (лимит Telegram Bot API). Сожми или укороти ролик.';\n} else if (!pid(ctx)) {\n  out.reason = 'Не нашёл #P<id>: отправь видео ответом (Reply) на сообщение с промптом или добавь подпись #P<id>.';\n} else if (!bin.data) {\n  out.reason = 'Не удалось получить файл из Telegram. Попробуй отправить ещё раз.';\n} else {\n  Object.assign(out, { action: 'video', productId: pid(ctx),\n    fileSize: Number(file.file_size || 0), duration: Number(file.duration || 0) });\n}\nreturn { json: out, binary: out.action === 'video' ? bin : {} };",
+        "mode": "runOnceForEachItem"
+      },
+      "id": "6b87a42a-5aeb-5ca2-835f-90875f007f9d",
+      "name": "Parse message",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        220,
+        0
+      ]
+    },
+    {
+      "parameters": {
+        "rules": {
+          "values": [
+            {
+              "conditions": {
+                "options": {
+                  "caseSensitive": true,
+                  "leftValue": "",
+                  "typeValidation": "loose",
+                  "version": 2
+                },
+                "conditions": [
+                  {
+                    "id": "274daddd-96d6-59cb-a492-526da4105da0",
+                    "leftValue": "={{ $json.action }}",
+                    "operator": {
+                      "type": "string",
+                      "operation": "equals"
+                    },
+                    "rightValue": "video"
+                  }
+                ],
+                "combinator": "and"
+              },
+              "renameOutput": true,
+              "outputKey": "video"
+            },
+            {
+              "conditions": {
+                "options": {
+                  "caseSensitive": true,
+                  "leftValue": "",
+                  "typeValidation": "loose",
+                  "version": 2
+                },
+                "conditions": [
+                  {
+                    "id": "b7910463-b48f-5ba6-b84b-a0fc08da5f6d",
+                    "leftValue": "={{ $json.action }}",
+                    "operator": {
+                      "type": "string",
+                      "operation": "equals"
+                    },
+                    "rightValue": "revenue"
+                  }
+                ],
+                "combinator": "and"
+              },
+              "renameOutput": true,
+              "outputKey": "revenue"
+            },
+            {
+              "conditions": {
+                "options": {
+                  "caseSensitive": true,
+                  "leftValue": "",
+                  "typeValidation": "loose",
+                  "version": 2
+                },
+                "conditions": [
+                  {
+                    "id": "aa0cff17-dd9d-59bb-af3e-d2c4c14f605e",
+                    "leftValue": "={{ $json.action }}",
+                    "operator": {
+                      "type": "string",
+                      "operation": "equals"
+                    },
+                    "rightValue": "pin"
+                  }
+                ],
+                "combinator": "and"
+              },
+              "renameOutput": true,
+              "outputKey": "pin"
+            },
+            {
+              "conditions": {
+                "options": {
+                  "caseSensitive": true,
+                  "leftValue": "",
+                  "typeValidation": "loose",
+                  "version": 2
+                },
+                "conditions": [
+                  {
+                    "id": "b5b86901-83a3-5668-ac3e-70140a148ecd",
+                    "leftValue": "={{ $json.action }}",
+                    "operator": {
+                      "type": "string",
+                      "operation": "equals"
+                    },
+                    "rightValue": "stats"
+                  }
+                ],
+                "combinator": "and"
+              },
+              "renameOutput": true,
+              "outputKey": "stats"
+            },
+            {
+              "conditions": {
+                "options": {
+                  "caseSensitive": true,
+                  "leftValue": "",
+                  "typeValidation": "loose",
+                  "version": 2
+                },
+                "conditions": [
+                  {
+                    "id": "bd8eee73-9471-5d97-92cf-7ef8496211c5",
+                    "leftValue": "={{ $json.action }}",
+                    "operator": {
+                      "type": "string",
+                      "operation": "equals"
+                    },
+                    "rightValue": "help"
+                  }
+                ],
+                "combinator": "and"
+              },
+              "renameOutput": true,
+              "outputKey": "help"
+            },
+            {
+              "conditions": {
+                "options": {
+                  "caseSensitive": true,
+                  "leftValue": "",
+                  "typeValidation": "loose",
+                  "version": 2
+                },
+                "conditions": [
+                  {
+                    "id": "df122fef-db41-5813-b9a6-2e95b8eb8f3b",
+                    "leftValue": "={{ $json.action }}",
+                    "operator": {
+                      "type": "string",
+                      "operation": "equals"
+                    },
+                    "rightValue": "reply"
+                  }
+                ],
+                "combinator": "and"
+              },
+              "renameOutput": true,
+              "outputKey": "reply"
+            }
+          ]
+        },
+        "options": {
+          "fallbackOutput": "extra",
+          "renameFallbackOutput": "ignore"
+        }
+      },
+      "id": "4ec7cf37-e36f-54cc-a839-b5c586cbe4e9",
+      "name": "Route action",
+      "type": "n8n-nodes-base.switch",
+      "typeVersion": 3.2,
+      "position": [
+        440,
+        0
+      ]
+    },
+    {
+      "parameters": {},
+      "id": "37d7f2a8-8cce-59e1-8120-9cdaa29bd3ee",
+      "name": "Ignore",
+      "type": "n8n-nodes-base.noOp",
+      "typeVersion": 1,
+      "position": [
+        660,
+        700
+      ]
+    },
+    {
+      "parameters": {
+        "resource": "row",
+        "operation": "get",
+        "dataTableId": {
+          "__rl": true,
+          "mode": "name",
+          "value": "svf_products"
+        },
+        "matchType": "allConditions",
+        "filters": {
+          "conditions": [
+            {
+              "keyName": "id",
+              "condition": "eq",
+              "keyValue": "={{ $json.productId }}"
+            }
+          ]
+        },
+        "limit": 1,
+        "orderBy": true,
+        "orderByColumn": "createdAt",
+        "orderByDirection": "ASC"
+      },
+      "id": "c5c6a9c0-4a33-5b57-afe1-40e466d7f9d7",
+      "name": "Get product",
+      "type": "n8n-nodes-base.dataTable",
+      "typeVersion": 1.1,
+      "position": [
+        660,
+        -200
+      ],
+      "alwaysOutputData": true
+    },
+    {
+      "parameters": {
+        "jsCode": "// Идемпотентность и валидация перед рендером.\n// Рендерим только из статусов, где новый ролик осмыслен; URL — только https на публичный домен (защита от SSRF).\nconst req = $('Parse message').first();\nconst row = $input.first()?.json ?? {};\nconst id = req.json.productId;\nconst RENDERABLE = ['scripted', 'render_failed', 'rejected', 'publish_failed'];\n// SVF_TEST_MODE=true (только e2e-стенд с моками) разрешает http://127.0.0.1.\nconst TEST = String($env.SVF_TEST_MODE ?? '') === 'true';\nconst publicHttps = u => {\n  if (TEST && /^http:\\/\\/127\\.0\\.0\\.1:\\d+\\//.test(String(u ?? ''))) return true;\n  const m = String(u ?? '').match(/^https:\\/\\/([^\\/?#:@\\s]+)(?::\\d{2,5})?(?:[\\/?#]|$)/i);\n  if (!m) return false;\n  const h = m[1].toLowerCase();\n  if (!h.includes('.')) return false;                                  // docker-сервисы: shlink, n8n\n  if (/^[\\d.]+$/.test(h)) return false;                                // голые IPv4\n  if (/(^|\\.)(localhost|local|internal|lan|home|arpa)$/.test(h)) return false;\n  return true;\n};\nlet reason = '';\nif (!row.id) reason = `#P${id} не найден в svf_products.`;\nelse if (!RENDERABLE.includes(row.status)) reason = `#P${id} в статусе ${row.status} — повторно не обрабатываю.`;\nelse if (!String(row.title ?? '').trim()) reason = `#P${id}: пустой title.`;\nelse if (!publicHttps(row.product_url)) reason = `#P${id}: product_url должен быть https:// на публичный домен.`;\nelse if (!publicHttps(row.image_url)) reason = `#P${id}: image_url должен быть https:// на публичный домен.`;\nreturn [{ json: { ...row, productId: id, canRender: reason === '', reason }, binary: req.binary ?? {} }];"
+      },
+      "id": "8d38ce1f-bbb3-579c-9f7e-bf2a2700fb82",
+      "name": "Check product",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        880,
+        -200
+      ]
+    },
+    {
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "loose",
+            "version": 2
+          },
+          "conditions": [
+            {
+              "id": "8599f90a-26e5-5bb5-8f30-6da115f8945a",
+              "leftValue": "={{ $json.canRender }}",
+              "operator": {
+                "type": "boolean",
+                "operation": "true",
+                "singleValue": true
+              }
+            }
+          ],
+          "combinator": "and"
+        },
+        "options": {}
+      },
+      "id": "40698ccc-d7f3-5c00-8b3f-3f6afdaf0e8e",
+      "name": "Can render?",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2.2,
+      "position": [
+        1100,
+        -200
+      ]
+    },
+    {
+      "parameters": {
+        "chatId": "={{ $env.SVF_TELEGRAM_ADMIN_CHAT_ID }}",
+        "text": "=⚠️ {{ $json.reason.replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;') }}",
+        "additionalFields": {
+          "appendAttribution": false,
+          "parse_mode": "HTML",
+          "disable_web_page_preview": true
+        }
+      },
+      "id": "8f951fc3-2b98-586d-bce5-f4aa66de7d9d",
+      "name": "Telegram: cannot render",
+      "type": "n8n-nodes-base.telegram",
+      "typeVersion": 1.2,
+      "position": [
+        1320,
+        -20
+      ],
+      "credentials": {
+        "telegramApi": {
+          "id": "svfCredTelegram1",
+          "name": "SVF Telegram Bot"
+        }
+      },
+      "webhookId": "56a3485a-17b3-5836-bc9c-85ae7d9f07ac"
+    },
+    {
+      "parameters": {
+        "operation": "write",
+        "fileName": "={{ $env.SVF_MEDIA_DIR }}/raw/{{ $('Check product').first().json.id }}.mp4",
+        "dataPropertyName": "data",
+        "options": {}
+      },
+      "id": "e339b1e6-d6da-5a76-9f60-57b282618cbc",
+      "name": "Save raw video",
+      "type": "n8n-nodes-base.readWriteFile",
+      "typeVersion": 1,
+      "position": [
+        1320,
+        -220
+      ]
+    },
+    {
+      "parameters": {
+        "resource": "row",
+        "operation": "update",
+        "dataTableId": {
+          "__rl": true,
+          "mode": "name",
+          "value": "svf_products"
+        },
+        "matchType": "allConditions",
+        "filters": {
+          "conditions": [
+            {
+              "keyName": "id",
+              "condition": "eq",
+              "keyValue": "={{ $('Check product').first().json.id }}"
+            }
+          ]
+        },
+        "columns": {
+          "mappingMode": "defineBelow",
+          "value": {
+            "status": "rendering",
+            "error": ""
+          },
+          "matchingColumns": [],
+          "schema": [],
+          "attemptToConvertTypes": false,
+          "convertFieldsToString": false
+        },
+        "options": {}
+      },
+      "id": "ab940c55-ac74-5e9d-b88f-e9120191e9b8",
+      "name": "Status=rendering",
+      "type": "n8n-nodes-base.dataTable",
+      "typeVersion": 1.1,
+      "position": [
+        1540,
+        -220
+      ]
+    },
+    {
+      "parameters": {
+        "url": "={{ $('Check product').first().json.image_url }}",
+        "options": {
+          "response": {
+            "response": {
+              "responseFormat": "file",
+              "outputPropertyName": "data"
+            }
+          },
+          "timeout": 30000,
+          "redirect": {
+            "redirect": {
+              "maxRedirects": 3
+            }
+          }
+        }
+      },
+      "id": "461b1782-5fdc-559b-8113-cea1388b0371",
+      "name": "Download product image",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        1760,
+        -220
+      ],
+      "retryOnFail": true,
+      "maxTries": 3,
+      "onError": "continueErrorOutput"
+    },
+    {
+      "parameters": {
+        "operation": "write",
+        "fileName": "={{ $env.SVF_MEDIA_DIR }}/img/{{ $('Check product').first().json.id }}.jpg",
+        "dataPropertyName": "data",
+        "options": {}
+      },
+      "id": "2b0e59b7-a507-5f98-ba75-c362985a2e39",
+      "name": "Save product image",
+      "type": "n8n-nodes-base.readWriteFile",
+      "typeVersion": 1,
+      "position": [
+        1980,
+        -240
+      ]
+    },
+    {
+      "parameters": {
+        "executeOnce": true,
+        "command": "=sh /data/scripts/banner.sh -i {{ $env.SVF_MEDIA_DIR }}/raw/{{ $('Check product').first().json.id }}.mp4 -p {{ $env.SVF_MEDIA_DIR }}/img/{{ $('Check product').first().json.id }}.jpg -T {{ $('Check product').first().json.title.base64Encode() }} -C {{ ($('Check product').first().json.price || ' ').base64Encode() }} -L {{ ($env.SVF_BANNER_LABEL || 'Werbung').base64Encode() }} -M {{ $env.SVF_MEDIA_DIR }}/music -o {{ $env.SVF_MEDIA_DIR }}/out/{{ $('Check product').first().json.id }}.mp4"
+      },
+      "id": "dcc67756-4c61-58f4-92eb-b05e56b26024",
+      "name": "FFmpeg: banner overlay",
+      "type": "n8n-nodes-base.executeCommand",
+      "typeVersion": 1,
+      "position": [
+        2200,
+        -240
+      ],
+      "onError": "continueErrorOutput"
+    },
+    {
+      "parameters": {
+        "jsCode": "// Партнёрская ссылка.\n// Amazon: тег партнёра добавляется в URL, ссылка НЕ сокращается и НЕ маскируется —\n// Amazon PartnerNet запрещает скрывать amazon-домен (Shlink для них не используем).\n// Остальные магазины: Shlink (если SVF_LINK_MODE=shlink) — короткая ссылка + статистика кликов.\n// В песочнице Code-ноды нет глобального URL — парсим вручную.\nconst p = $('Check product').first().json;\nconst m = String(p.product_url || '').match(/^https?:\\/\\/([^\\/?#:]+)/i);\nif (!m) throw new Error(`#P${p.id}: invalid product_url`);\nconst host = m[1].toLowerCase();\nconst setParam = (u, key, val) => {\n  const [base, hash] = u.split('#');\n  const re = new RegExp('([?&])' + key + '=[^&]*(&|$)');\n  let out = base.replace(re, (_, pre, post) => (post ? pre : '')).replace(/[?&]$/, '');\n  out += (out.includes('?') ? '&' : '?') + key + '=' + encodeURIComponent(val);\n  return hash !== undefined ? out + '#' + hash : out;\n};\nconst isAmazon = /(^|\\.)(amazon\\.(de|com|co\\.uk|fr|it|es|nl|pl|se|at|com\\.be|com\\.tr|ca|com\\.au)|amzn\\.(to|eu))$/i.test(host);\nconst isAmazonShort = /^amzn\\./.test(host);   // amzn.to уже содержит тег — не трогаем\nconst tag = String($env.SVF_AMAZON_TAG || '').trim();\nlet url = p.product_url;\nif (isAmazon && !isAmazonShort && tag) url = setParam(url, 'tag', tag);\nconst useShlink = !isAmazon && String($env.SVF_LINK_MODE || 'shlink') === 'shlink';\nif (useShlink) {\n  url = setParam(url, 'utm_source', 'pinterest');\n  url = setParam(url, 'utm_medium', 'video_pin');\n  url = setParam(url, 'utm_campaign', 'svf');\n  url = setParam(url, 'utm_content', 'p' + p.id);\n}\nreturn { json: { affiliateUrl: url, isAmazon, useShlink } };",
+        "mode": "runOnceForEachItem"
+      },
+      "id": "ee6f2e00-705e-5f0e-9a93-1b60bfd2badb",
+      "name": "Build affiliate link",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        2420,
+        -260
+      ]
+    },
+    {
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "loose",
+            "version": 2
+          },
+          "conditions": [
+            {
+              "id": "6f96956a-e617-54a2-9752-5561856cd413",
+              "leftValue": "={{ $json.useShlink }}",
+              "operator": {
+                "type": "boolean",
+                "operation": "true",
+                "singleValue": true
+              }
+            }
+          ],
+          "combinator": "and"
+        },
+        "options": {}
+      },
+      "id": "8c2cdfed-9310-5388-8d07-5c0c1e3a797b",
+      "name": "Use Shlink?",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2.2,
+      "position": [
+        2640,
+        -260
+      ]
+    },
+    {
+      "parameters": {
+        "method": "POST",
+        "url": "={{ $env.SVF_SHLINK_BASE_URL }}/rest/v3/short-urls",
+        "authentication": "genericCredentialType",
+        "genericAuthType": "httpHeaderAuth",
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "={{ JSON.stringify({\n  longUrl: $json.affiliateUrl,\n  tags: ['svf', 'pinterest', $('Check product').first().json.niche || 'misc'],\n  title: String($('Check product').first().json.title).slice(0, 200),\n  findIfExists: true,\n  crawlable: false\n}) }}",
+        "options": {
+          "timeout": 15000
+        }
+      },
+      "id": "23c1035d-b519-5f30-b5a0-0d11bc6a7ac5",
+      "name": "Shlink: short URL",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        2860,
+        -360
+      ],
+      "credentials": {
+        "httpHeaderAuth": {
+          "id": "svfCredShlinkKey",
+          "name": "SVF Shlink API Key"
+        }
+      },
+      "retryOnFail": true,
+      "maxTries": 3,
+      "onError": "continueRegularOutput"
+    },
+    {
+      "parameters": {
+        "mode": "manual",
+        "assignments": {
+          "assignments": [
+            {
+              "id": "l1",
+              "name": "shortUrl",
+              "type": "string",
+              "value": "={{ $json.shortUrl || $('Build affiliate link').first().json.affiliateUrl }}"
+            },
+            {
+              "id": "l2",
+              "name": "shortCode",
+              "type": "string",
+              "value": "={{ $json.shortCode || '' }}"
+            }
+          ]
+        },
+        "options": {}
+      },
+      "id": "5b0b9d2e-8687-5b3f-8118-c40e0bb305b1",
+      "name": "Link ready",
+      "type": "n8n-nodes-base.set",
+      "typeVersion": 3.4,
+      "position": [
+        3080,
+        -260
+      ]
+    },
+    {
+      "parameters": {
+        "resource": "row",
+        "operation": "update",
+        "dataTableId": {
+          "__rl": true,
+          "mode": "name",
+          "value": "svf_products"
+        },
+        "matchType": "allConditions",
+        "filters": {
+          "conditions": [
+            {
+              "keyName": "id",
+              "condition": "eq",
+              "keyValue": "={{ $('Check product').first().json.id }}"
+            }
+          ]
+        },
+        "columns": {
+          "mappingMode": "defineBelow",
+          "value": {
+            "status": "awaiting_approval",
+            "short_url": "={{ $json.shortUrl }}",
+            "short_code": "={{ $json.shortCode }}",
+            "video_path": "={{ $env.SVF_MEDIA_DIR }}/out/{{ $('Check product').first().json.id }}.mp4",
+            "rendered_at": "={{ $now.toISO() }}",
+            "error": ""
+          },
+          "matchingColumns": [],
+          "schema": [],
+          "attemptToConvertTypes": false,
+          "convertFieldsToString": false
+        },
+        "options": {}
+      },
+      "id": "87fc5713-540c-5cc6-ac9d-223e3861c54e",
+      "name": "Status=awaiting_approval",
+      "type": "n8n-nodes-base.dataTable",
+      "typeVersion": 1.1,
+      "position": [
+        3300,
+        -260
+      ]
+    },
+    {
+      "parameters": {
+        "resource": "row",
+        "operation": "insert",
+        "dataTableId": {
+          "__rl": true,
+          "mode": "name",
+          "value": "svf_events"
+        },
+        "columns": {
+          "mappingMode": "defineBelow",
+          "value": {
+            "ts": "={{ $now.toISO() }}",
+            "event": "rendered",
+            "product_id": "={{ Number($('Check product').first().json.id) || 0 }}",
+            "workflow": "={{ $workflow.name }}",
+            "detail": "={{ 'persona=' + $('Check product').first().json.persona + ' bytes=' + $('Parse message').first().json.fileSize }}",
+            "value": "={{ Number(0) || 0 }}"
+          },
+          "matchingColumns": [],
+          "schema": [],
+          "attemptToConvertTypes": false,
+          "convertFieldsToString": false
+        },
+        "options": {}
+      },
+      "id": "19065e5f-d645-5267-ba34-6ca536c0af57",
+      "name": "Log: rendered",
+      "type": "n8n-nodes-base.dataTable",
+      "typeVersion": 1.1,
+      "position": [
+        3520,
+        -440
+      ],
+      "onError": "continueRegularOutput"
+    },
+    {
+      "parameters": {
+        "operation": "read",
+        "fileSelector": "={{ $env.SVF_MEDIA_DIR }}/out/{{ $('Check product').first().json.id }}.mp4",
+        "options": {
+          "dataPropertyName": "data"
+        }
+      },
+      "id": "9169b51f-698d-5e94-87f1-269da591b6ed",
+      "name": "Read rendered video",
+      "type": "n8n-nodes-base.readWriteFile",
+      "typeVersion": 1,
+      "position": [
+        3520,
+        -260
+      ]
+    },
+    {
+      "parameters": {
+        "operation": "sendVideo",
+        "chatId": "={{ $env.SVF_TELEGRAM_ADMIN_CHAT_ID }}",
+        "binaryData": true,
+        "binaryPropertyName": "data",
+        "additionalFields": {
+          "caption": "={{ (() => {\n  const esc = s => String(s ?? '').replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;');\n  const p = $('Check product').first().json;\n  return `<b>#P${p.id}</b> · ${esc(String(p.pin_title ?? '').slice(0, 100))}\\n\\n${esc(String(p.pin_description ?? '').slice(0, 520))}\\n\\n🔗 ${esc(String($('Link ready').first().json.shortUrl ?? '').slice(0, 300))}`;\n})() }}",
+          "parse_mode": "HTML"
+        }
+      },
+      "id": "ed8ea0ad-3e95-5612-9194-564e74a72c43",
+      "name": "Telegram: preview",
+      "type": "n8n-nodes-base.telegram",
+      "typeVersion": 1.2,
+      "position": [
+        3740,
+        -260
+      ],
+      "credentials": {
+        "telegramApi": {
+          "id": "svfCredTelegram1",
+          "name": "SVF Telegram Bot"
+        }
+      },
+      "webhookId": "9d6939a3-5a3b-5b0d-8e2d-e24cdcde45e7"
+    },
+    {
+      "parameters": {
+        "operation": "sendAndWait",
+        "chatId": "={{ $env.SVF_TELEGRAM_ADMIN_CHAT_ID }}",
+        "message": "=Публикуем #P{{ $('Check product').first().json.id }} в: {{ String($env.SVF_PLATFORMS || '').replace(/[_*`\\[\\]]/g, '-') }} (режим {{ String($env.SVF_PUBLISH_MODE || '').replace(/[_*`\\[\\]]/g, '-') }})?",
+        "responseType": "approval",
+        "approvalOptions": {
+          "values": {
+            "approvalType": "double",
+            "approveLabel": "✅ Publish",
+            "disapproveLabel": "❌ Reject"
+          }
+        },
+        "options": {
+          "appendAttribution": false,
+          "limitWaitTime": {
+            "values": {
+              "limitType": "afterTimeInterval",
+              "resumeAmount": 24,
+              "resumeUnit": "hours"
+            }
+          }
+        }
+      },
+      "id": "44ae97a2-057f-5074-8de0-731101c2a57c",
+      "name": "Telegram: approve?",
+      "type": "n8n-nodes-base.telegram",
+      "typeVersion": 1.2,
+      "position": [
+        3960,
+        -260
+      ],
+      "credentials": {
+        "telegramApi": {
+          "id": "svfCredTelegram1",
+          "name": "SVF Telegram Bot"
+        }
+      },
+      "webhookId": "b85b12e9-1efe-5d98-958f-a565951d3938"
+    },
+    {
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "loose",
+            "version": 2
+          },
+          "conditions": [
+            {
+              "id": "3b347d22-5776-51b6-ab06-bc0c3174b83b",
+              "leftValue": "={{ $json.data?.approved }}",
+              "operator": {
+                "type": "boolean",
+                "operation": "true",
+                "singleValue": true
+              }
+            }
+          ],
+          "combinator": "and"
+        },
+        "options": {}
+      },
+      "id": "4346b27a-7455-5f5f-92cf-fec91e2f47ce",
+      "name": "Approved?",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2.2,
+      "position": [
+        4180,
+        -260
+      ]
+    },
+    {
+      "parameters": {
+        "resource": "row",
+        "operation": "update",
+        "dataTableId": {
+          "__rl": true,
+          "mode": "name",
+          "value": "svf_products"
+        },
+        "matchType": "allConditions",
+        "filters": {
+          "conditions": [
+            {
+              "keyName": "id",
+              "condition": "eq",
+              "keyValue": "={{ $('Check product').first().json.id }}"
+            }
+          ]
+        },
+        "columns": {
+          "mappingMode": "defineBelow",
+          "value": {
+            "approved_at": "={{ $now.toISO() }}"
+          },
+          "matchingColumns": [],
+          "schema": [],
+          "attemptToConvertTypes": false,
+          "convertFieldsToString": false
+        },
+        "options": {}
+      },
+      "id": "7b1aa7aa-4fde-5b5d-bec9-7025fa0be11b",
+      "name": "Save approved_at",
+      "type": "n8n-nodes-base.dataTable",
+      "typeVersion": 1.1,
+      "position": [
+        4400,
+        -360
+      ]
+    },
+    {
+      "parameters": {
+        "resource": "row",
+        "operation": "insert",
+        "dataTableId": {
+          "__rl": true,
+          "mode": "name",
+          "value": "svf_events"
+        },
+        "columns": {
+          "mappingMode": "defineBelow",
+          "value": {
+            "ts": "={{ $now.toISO() }}",
+            "event": "approved",
+            "product_id": "={{ Number($('Check product').first().json.id) || 0 }}",
+            "workflow": "={{ $workflow.name }}",
+            "detail": "",
+            "value": "={{ Number(0) || 0 }}"
+          },
+          "matchingColumns": [],
+          "schema": [],
+          "attemptToConvertTypes": false,
+          "convertFieldsToString": false
+        },
+        "options": {}
+      },
+      "id": "a150b3ca-7b89-5d61-8f33-6ca03ce04018",
+      "name": "Log: approved",
+      "type": "n8n-nodes-base.dataTable",
+      "typeVersion": 1.1,
+      "position": [
+        4620,
+        -500
+      ],
+      "onError": "continueRegularOutput"
+    },
+    {
+      "parameters": {
+        "workflowId": {
+          "__rl": true,
+          "mode": "id",
+          "value": "svfPublish000001"
+        },
+        "workflowInputs": {
+          "mappingMode": "defineBelow",
+          "value": {
+            "productId": "={{ $('Check product').first().json.id }}"
+          },
+          "matchingColumns": [],
+          "schema": [
+            {
+              "id": "productId",
+              "displayName": "productId",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "canBeUsedToMatch": true,
+              "type": "number",
+              "removed": false
+            }
+          ],
+          "attemptToConvertTypes": false,
+          "convertFieldsToString": true
+        },
+        "options": {
+          "waitForSubWorkflow": true
+        }
+      },
+      "id": "486bcffd-6eba-5805-91d5-e48d271683db",
+      "name": "Publish (SVF 10)",
+      "type": "n8n-nodes-base.executeWorkflow",
+      "typeVersion": 1.2,
+      "position": [
+        4620,
+        -360
+      ]
+    },
+    {
+      "parameters": {
+        "resource": "row",
+        "operation": "update",
+        "dataTableId": {
+          "__rl": true,
+          "mode": "name",
+          "value": "svf_products"
+        },
+        "matchType": "allConditions",
+        "filters": {
+          "conditions": [
+            {
+              "keyName": "id",
+              "condition": "eq",
+              "keyValue": "={{ $('Check product').first().json.id }}"
+            }
+          ]
+        },
+        "columns": {
+          "mappingMode": "defineBelow",
+          "value": {
+            "status": "rejected",
+            "error": "={{ $('Telegram: approve?').first().json.data?.approved === false ? '' : 'approval timeout (24h)' }}"
+          },
+          "matchingColumns": [],
+          "schema": [],
+          "attemptToConvertTypes": false,
+          "convertFieldsToString": false
+        },
+        "options": {}
+      },
+      "id": "4277d38e-7a96-5474-97d6-4ca96d7854c7",
+      "name": "Status=rejected",
+      "type": "n8n-nodes-base.dataTable",
+      "typeVersion": 1.1,
+      "position": [
+        4400,
+        -140
+      ]
+    },
+    {
+      "parameters": {
+        "resource": "row",
+        "operation": "insert",
+        "dataTableId": {
+          "__rl": true,
+          "mode": "name",
+          "value": "svf_events"
+        },
+        "columns": {
+          "mappingMode": "defineBelow",
+          "value": {
+            "ts": "={{ $now.toISO() }}",
+            "event": "rejected",
+            "product_id": "={{ Number($('Check product').first().json.id) || 0 }}",
+            "workflow": "={{ $workflow.name }}",
+            "detail": "={{ $('Telegram: approve?').first().json.data?.approved === false ? 'manual' : 'timeout' }}",
+            "value": "={{ Number(0) || 0 }}"
+          },
+          "matchingColumns": [],
+          "schema": [],
+          "attemptToConvertTypes": false,
+          "convertFieldsToString": false
+        },
+        "options": {}
+      },
+      "id": "2af6868e-e447-512f-8c02-776e438081ea",
+      "name": "Log: rejected",
+      "type": "n8n-nodes-base.dataTable",
+      "typeVersion": 1.1,
+      "position": [
+        4620,
+        -20
+      ],
+      "onError": "continueRegularOutput"
+    },
+    {
+      "parameters": {
+        "chatId": "={{ $env.SVF_TELEGRAM_ADMIN_CHAT_ID }}",
+        "text": "=🗑 #P{{ $('Check product').first().json.id }} отклонён. Можно прислать новое видео ответом на промпт — перерендерю.",
+        "additionalFields": {
+          "appendAttribution": false,
+          "parse_mode": "HTML",
+          "disable_web_page_preview": true
+        }
+      },
+      "id": "8613d6f5-ad11-5634-8c4f-e884c183c773",
+      "name": "Telegram: rejected",
+      "type": "n8n-nodes-base.telegram",
+      "typeVersion": 1.2,
+      "position": [
+        4620,
+        -140
+      ],
+      "credentials": {
+        "telegramApi": {
+          "id": "svfCredTelegram1",
+          "name": "SVF Telegram Bot"
+        }
+      },
+      "webhookId": "9ddde41f-efa2-5c9f-8f83-3d4d43b5dfcf"
+    },
+    {
+      "parameters": {
+        "resource": "row",
+        "operation": "update",
+        "dataTableId": {
+          "__rl": true,
+          "mode": "name",
+          "value": "svf_products"
+        },
+        "matchType": "allConditions",
+        "filters": {
+          "conditions": [
+            {
+              "keyName": "id",
+              "condition": "eq",
+              "keyValue": "={{ $('Check product').first().json.id }}"
+            }
+          ]
+        },
+        "columns": {
+          "mappingMode": "defineBelow",
+          "value": {
+            "status": "render_failed",
+            "error": "={{ (() => { const e = $json.error; return String(typeof e === 'string' ? e : (e?.message || e?.description || JSON.stringify(e ?? 'unknown error'))).slice(0, 500); })() }}"
+          },
+          "matchingColumns": [],
+          "schema": [],
+          "attemptToConvertTypes": false,
+          "convertFieldsToString": false
+        },
+        "options": {}
+      },
+      "id": "c1f00922-9d70-546e-8178-48e360cfb967",
+      "name": "Status=render_failed",
+      "type": "n8n-nodes-base.dataTable",
+      "typeVersion": 1.1,
+      "position": [
+        2420,
+        0
+      ]
+    },
+    {
+      "parameters": {
+        "resource": "row",
+        "operation": "insert",
+        "dataTableId": {
+          "__rl": true,
+          "mode": "name",
+          "value": "svf_events"
+        },
+        "columns": {
+          "mappingMode": "defineBelow",
+          "value": {
+            "ts": "={{ $now.toISO() }}",
+            "event": "render_failed",
+            "product_id": "={{ Number($('Check product').first().json.id) || 0 }}",
+            "workflow": "={{ $workflow.name }}",
+            "detail": "={{ String($('Status=render_failed').first().json.error ?? '').slice(0, 300) }}",
+            "value": "={{ Number(0) || 0 }}"
+          },
+          "matchingColumns": [],
+          "schema": [],
+          "attemptToConvertTypes": false,
+          "convertFieldsToString": false
+        },
+        "options": {}
+      },
+      "id": "fb033116-7ab8-529e-8312-951d9dbffe09",
+      "name": "Log: render_failed",
+      "type": "n8n-nodes-base.dataTable",
+      "typeVersion": 1.1,
+      "position": [
+        2640,
+        120
+      ],
+      "onError": "continueRegularOutput"
+    },
+    {
+      "parameters": {
+        "chatId": "={{ $env.SVF_TELEGRAM_ADMIN_CHAT_ID }}",
+        "text": "=❌ #P{{ $('Check product').first().json.id }}: рендер не удался.\n<code>{{ String($('Status=render_failed').first().json.error ?? '').slice(0, 400).replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;') }}</code>\nПришли другое видео ответом на промпт.",
+        "additionalFields": {
+          "appendAttribution": false,
+          "parse_mode": "HTML",
+          "disable_web_page_preview": true
+        }
+      },
+      "id": "deba5f02-cb0f-5c2f-a394-77320ffcca39",
+      "name": "Telegram: render failed",
+      "type": "n8n-nodes-base.telegram",
+      "typeVersion": 1.2,
+      "position": [
+        2640,
+        0
+      ],
+      "credentials": {
+        "telegramApi": {
+          "id": "svfCredTelegram1",
+          "name": "SVF Telegram Bot"
+        }
+      },
+      "webhookId": "04b166fb-0464-51d3-ba33-ea6e7c28d4cb"
+    },
+    {
+      "parameters": {
+        "resource": "row",
+        "operation": "insert",
+        "dataTableId": {
+          "__rl": true,
+          "mode": "name",
+          "value": "svf_events"
+        },
+        "columns": {
+          "mappingMode": "defineBelow",
+          "value": {
+            "ts": "={{ $now.toISO() }}",
+            "event": "revenue",
+            "product_id": "={{ Number($('Parse message').first().json.productId) || 0 }}",
+            "workflow": "={{ $workflow.name }}",
+            "detail": "={{ $('Parse message').first().json.note || '' }}",
+            "value": "={{ Number($('Parse message').first().json.amount) || 0 }}"
+          },
+          "matchingColumns": [],
+          "schema": [],
+          "attemptToConvertTypes": false,
+          "convertFieldsToString": false
+        },
+        "options": {}
+      },
+      "id": "e40cc1f8-7e00-5440-95be-03f4babc73e5",
+      "name": "Record revenue",
+      "type": "n8n-nodes-base.dataTable",
+      "typeVersion": 1.1,
+      "position": [
+        660,
+        160
+      ]
+    },
+    {
+      "parameters": {
+        "chatId": "={{ $env.SVF_TELEGRAM_ADMIN_CHAT_ID }}",
+        "text": "=💶 Записал выручку <b>{{ $('Parse message').first().json.amount }} {{ $env.SVF_CURRENCY || 'EUR' }}</b>{{ $('Parse message').first().json.productId ? ' для #P' + $('Parse message').first().json.productId : '' }}. Учтётся в /stats и в недельном KPI.",
+        "additionalFields": {
+          "appendAttribution": false,
+          "parse_mode": "HTML",
+          "disable_web_page_preview": true
+        }
+      },
+      "id": "9c6ed06d-f1c7-5fbe-ad48-4ca087580913",
+      "name": "Telegram: revenue saved",
+      "type": "n8n-nodes-base.telegram",
+      "typeVersion": 1.2,
+      "position": [
+        880,
+        160
+      ],
+      "credentials": {
+        "telegramApi": {
+          "id": "svfCredTelegram1",
+          "name": "SVF Telegram Bot"
+        }
+      },
+      "webhookId": "dc28fa12-9d13-515c-8122-9bcd2b33a3be"
+    },
+    {
+      "parameters": {
+        "resource": "row",
+        "operation": "update",
+        "dataTableId": {
+          "__rl": true,
+          "mode": "name",
+          "value": "svf_products"
+        },
+        "matchType": "allConditions",
+        "filters": {
+          "conditions": [
+            {
+              "keyName": "id",
+              "condition": "eq",
+              "keyValue": "={{ $('Parse message').first().json.productId }}"
+            }
+          ]
+        },
+        "columns": {
+          "mappingMode": "defineBelow",
+          "value": {
+            "pin_id": "={{ $('Parse message').first().json.pinId }}"
+          },
+          "matchingColumns": [],
+          "schema": [],
+          "attemptToConvertTypes": false,
+          "convertFieldsToString": false
+        },
+        "options": {}
+      },
+      "id": "6333c5d4-21bc-53ef-a7a4-13df2f43bec8",
+      "name": "Save pin id",
+      "type": "n8n-nodes-base.dataTable",
+      "typeVersion": 1.1,
+      "position": [
+        660,
+        320
+      ],
+      "alwaysOutputData": true
+    },
+    {
+      "parameters": {
+        "resource": "row",
+        "operation": "insert",
+        "dataTableId": {
+          "__rl": true,
+          "mode": "name",
+          "value": "svf_events"
+        },
+        "columns": {
+          "mappingMode": "defineBelow",
+          "value": {
+            "ts": "={{ $now.toISO() }}",
+            "event": "pin_linked",
+            "product_id": "={{ Number($('Parse message').first().json.productId) || 0 }}",
+            "workflow": "={{ $workflow.name }}",
+            "detail": "={{ $('Parse message').first().json.pinId }}",
+            "value": "={{ Number(0) || 0 }}"
+          },
+          "matchingColumns": [],
+          "schema": [],
+          "attemptToConvertTypes": false,
+          "convertFieldsToString": false
+        },
+        "options": {}
+      },
+      "id": "76fef396-358c-5d79-9d9a-d22fd1bb2757",
+      "name": "Log: pin_linked",
+      "type": "n8n-nodes-base.dataTable",
+      "typeVersion": 1.1,
+      "position": [
+        880,
+        440
+      ],
+      "onError": "continueRegularOutput"
+    },
+    {
+      "parameters": {
+        "chatId": "={{ $env.SVF_TELEGRAM_ADMIN_CHAT_ID }}",
+        "text": "={{ $json.id ? '📌 #P' + $('Parse message').first().json.productId + ' привязан к пину ' + $('Parse message').first().json.pinId + ' — охват подтянется в аналитике.' : '⚠️ #P' + $('Parse message').first().json.productId + ' не найден.' }}",
+        "additionalFields": {
+          "appendAttribution": false,
+          "parse_mode": "HTML",
+          "disable_web_page_preview": true
+        }
+      },
+      "id": "52f7d9c2-0c6b-5ad0-b2f5-6b7e8cdf883c",
+      "name": "Telegram: pin saved",
+      "type": "n8n-nodes-base.telegram",
+      "typeVersion": 1.2,
+      "position": [
+        880,
+        320
+      ],
+      "credentials": {
+        "telegramApi": {
+          "id": "svfCredTelegram1",
+          "name": "SVF Telegram Bot"
+        }
+      },
+      "webhookId": "98665794-4635-53b3-b27d-4aafd167c1d8"
+    },
+    {
+      "parameters": {
+        "workflowId": {
+          "__rl": true,
+          "mode": "id",
+          "value": "svfKpiReport0001"
+        },
+        "workflowInputs": {
+          "mappingMode": "defineBelow",
+          "value": {
+            "days": "={{ $('Parse message').first().json.days }}"
+          },
+          "matchingColumns": [],
+          "schema": [
+            {
+              "id": "days",
+              "displayName": "days",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "canBeUsedToMatch": true,
+              "type": "number",
+              "removed": false
+            }
+          ],
+          "attemptToConvertTypes": false,
+          "convertFieldsToString": true
+        },
+        "options": {
+          "waitForSubWorkflow": true
+        }
+      },
+      "id": "e72db23c-254e-5ea1-bd7b-d6a06e47cd18",
+      "name": "KPI report (SVF 22)",
+      "type": "n8n-nodes-base.executeWorkflow",
+      "typeVersion": 1.2,
+      "position": [
+        660,
+        480
+      ]
+    },
+    {
+      "parameters": {
+        "chatId": "={{ $env.SVF_TELEGRAM_ADMIN_CHAT_ID }}",
+        "text": "=ℹ️ {{ $json.reason.replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;') }}",
+        "additionalFields": {
+          "appendAttribution": false,
+          "parse_mode": "HTML",
+          "disable_web_page_preview": true
+        }
+      },
+      "id": "94e61c51-6b39-5e4b-9fb5-b6e66445082a",
+      "name": "Telegram: reply",
+      "type": "n8n-nodes-base.telegram",
+      "typeVersion": 1.2,
+      "position": [
+        660,
+        600
+      ],
+      "credentials": {
+        "telegramApi": {
+          "id": "svfCredTelegram1",
+          "name": "SVF Telegram Bot"
+        }
+      },
+      "webhookId": "00f87112-1d31-56c3-a9b6-fffb3cd4458b"
+    }
+  ],
+  "connections": {
+    "Telegram Trigger": {
+      "main": [
+        [
+          {
+            "node": "Parse message",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Parse message": {
+      "main": [
+        [
+          {
+            "node": "Route action",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Route action": {
+      "main": [
+        [
+          {
+            "node": "Get product",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Record revenue",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Save pin id",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "KPI report (SVF 22)",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Telegram: reply",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Telegram: reply",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Ignore",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Get product": {
+      "main": [
+        [
+          {
+            "node": "Check product",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Check product": {
+      "main": [
+        [
+          {
+            "node": "Can render?",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Can render?": {
+      "main": [
+        [
+          {
+            "node": "Save raw video",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Telegram: cannot render",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Save raw video": {
+      "main": [
+        [
+          {
+            "node": "Status=rendering",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Status=rendering": {
+      "main": [
+        [
+          {
+            "node": "Download product image",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Download product image": {
+      "main": [
+        [
+          {
+            "node": "Save product image",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Status=render_failed",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Save product image": {
+      "main": [
+        [
+          {
+            "node": "FFmpeg: banner overlay",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "FFmpeg: banner overlay": {
+      "main": [
+        [
+          {
+            "node": "Build affiliate link",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Status=render_failed",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Status=render_failed": {
+      "main": [
+        [
+          {
+            "node": "Log: render_failed",
+            "type": "main",
+            "index": 0
+          },
+          {
+            "node": "Telegram: render failed",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Build affiliate link": {
+      "main": [
+        [
+          {
+            "node": "Use Shlink?",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Use Shlink?": {
+      "main": [
+        [
+          {
+            "node": "Shlink: short URL",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Link ready",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Shlink: short URL": {
+      "main": [
+        [
+          {
+            "node": "Link ready",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Link ready": {
+      "main": [
+        [
+          {
+            "node": "Status=awaiting_approval",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Status=awaiting_approval": {
+      "main": [
+        [
+          {
+            "node": "Log: rendered",
+            "type": "main",
+            "index": 0
+          },
+          {
+            "node": "Read rendered video",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Read rendered video": {
+      "main": [
+        [
+          {
+            "node": "Telegram: preview",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Telegram: preview": {
+      "main": [
+        [
+          {
+            "node": "Telegram: approve?",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Telegram: approve?": {
+      "main": [
+        [
+          {
+            "node": "Approved?",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Approved?": {
+      "main": [
+        [
+          {
+            "node": "Save approved_at",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Status=rejected",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Save approved_at": {
+      "main": [
+        [
+          {
+            "node": "Log: approved",
+            "type": "main",
+            "index": 0
+          },
+          {
+            "node": "Publish (SVF 10)",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Status=rejected": {
+      "main": [
+        [
+          {
+            "node": "Log: rejected",
+            "type": "main",
+            "index": 0
+          },
+          {
+            "node": "Telegram: rejected",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Record revenue": {
+      "main": [
+        [
+          {
+            "node": "Telegram: revenue saved",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Save pin id": {
+      "main": [
+        [
+          {
+            "node": "Log: pin_linked",
+            "type": "main",
+            "index": 0
+          },
+          {
+            "node": "Telegram: pin saved",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "settings": {
+    "executionOrder": "v1",
+    "saveManualExecutions": true,
+    "timezone": "Europe/Berlin",
+    "errorWorkflow": "svfErrorHandler1"
+  },
+  "active": false,
+  "pinData": {},
+  "tags": [],
+  "meta": {
+    "templateCredsSetupCompleted": false
+  }
+}

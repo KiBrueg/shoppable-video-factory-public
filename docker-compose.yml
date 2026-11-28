@@ -1,0 +1,112 @@
+# Shoppable Video Factory — MVP (Pinterest)
+# Запуск:  cp .env.example .env && docker compose up -d --build
+# Проверка конфига без запуска: docker compose config -q
+name: svf
+
+x-logging: &logging            # ротация логов: не больше 30 MB на сервис
+  driver: json-file
+  options: { max-size: "10m", max-file: "3" }
+
+services:
+  n8n:
+    build:
+      context: ./docker
+      args:
+        N8N_VERSION: "${N8N_VERSION:-2.49.8}"
+    image: "svf-n8n:${N8N_VERSION:-2.49.8}"
+    restart: unless-stopped
+    ports:
+      - "127.0.0.1:${SVF_N8N_PORT:-5678}:5678"   # наружу — только через reverse proxy (HTTPS)
+    # Явный список переменных вместо env_file: секреты Shlink и т.п. в n8n не попадают.
+    # API-ключи (LLM, Pinterest, Shlink, Telegram) хранятся в Credentials n8n (зашифрованы).
+    environment:
+      N8N_HOST: "${N8N_HOST:?set N8N_HOST in .env}"
+      N8N_PROTOCOL: "${N8N_PROTOCOL:-https}"
+      WEBHOOK_URL: "${WEBHOOK_URL:?set WEBHOOK_URL in .env}"
+      N8N_ENCRYPTION_KEY: "${N8N_ENCRYPTION_KEY:?set N8N_ENCRYPTION_KEY in .env}"
+      # --- конфиг фабрики (НЕ секреты) ---
+      SVF_PUBLISH_MODE: "${SVF_PUBLISH_MODE:-dry_run}"
+      SVF_PLATFORMS: "${SVF_PLATFORMS:-pinterest}"
+      SVF_TELEGRAM_ADMIN_CHAT_ID: "${SVF_TELEGRAM_ADMIN_CHAT_ID:?set SVF_TELEGRAM_ADMIN_CHAT_ID in .env}"
+      SVF_LLM_BASE_URL: "${SVF_LLM_BASE_URL}"
+      SVF_LLM_MODEL: "${SVF_LLM_MODEL}"
+      SVF_LANGUAGE: "${SVF_LANGUAGE:-de}"
+      SVF_PINTEREST_API_BASE: "${SVF_PINTEREST_API_BASE}"
+      SVF_PINTEREST_BOARD_ID: "${SVF_PINTEREST_BOARD_ID}"
+      SVF_PINTEREST_ANALYTICS: "${SVF_PINTEREST_ANALYTICS:-false}"
+      SVF_SHLINK_BASE_URL: "${SVF_SHLINK_BASE_URL:-http://shlink:8080}"
+      SVF_SHLINK_DOMAIN: "${SHLINK_DOMAIN}"
+      SVF_MEDIA_DIR: "${SVF_MEDIA_DIR:-/data/media}"
+      SVF_MEDIA_RETENTION_DAYS: "${SVF_MEDIA_RETENTION_DAYS:-14}"
+      SVF_AMAZON_TAG: "${SVF_AMAZON_TAG}"
+      SVF_LINK_MODE: "${SVF_LINK_MODE:-shlink}"
+      SVF_BANNER_LABEL: "${SVF_BANNER_LABEL:-Werbung}"
+      SVF_PERSONA_EXPLORE: "${SVF_PERSONA_EXPLORE:-0.2}"
+      # --- модель затрат для KPI (см. docs/METRICS.md) ---
+      SVF_CURRENCY: "${SVF_CURRENCY:-EUR}"
+      SVF_KPI_DAYS: "${SVF_KPI_DAYS:-7}"
+      SVF_LLM_PRICE_IN_PER_1M: "${SVF_LLM_PRICE_IN_PER_1M:-0.30}"
+      SVF_LLM_PRICE_OUT_PER_1M: "${SVF_LLM_PRICE_OUT_PER_1M:-2.50}"
+      SVF_COST_INFRA_MONTH: "${SVF_COST_INFRA_MONTH:-5}"
+      SVF_COST_INFRA_SHARE: "${SVF_COST_INFRA_SHARE:-1}"
+      SVF_COST_TOOLS_MONTH: "${SVF_COST_TOOLS_MONTH:-0}"
+      SVF_HOURLY_RATE: "${SVF_HOURLY_RATE:-0}"
+      SVF_MANUAL_MINUTES_PER_VIDEO: "${SVF_MANUAL_MINUTES_PER_VIDEO:-8}"
+      SVF_BASELINE_MINUTES_PER_VIDEO: "${SVF_BASELINE_MINUTES_PER_VIDEO:-45}"
+      SVF_BASELINE_HOURLY_RATE: "${SVF_BASELINE_HOURLY_RATE:-25}"
+      # --- n8n 2.x: по умолчанию выключены Execute Command и доступ к $env ---
+      NODES_EXCLUDE: "[]"                         # включаем Execute Command (FFmpeg)
+      N8N_BLOCK_ENV_ACCESS_IN_NODE: "false"       # конфиг читаем через $env (без секретов!)
+      N8N_RESTRICT_FILE_ACCESS_TO: "/data/media"  # Read/Write File — только в этой папке
+      # --- эксплуатация ---
+      N8N_PROXY_HOPS: "1"                         # за reverse proxy: верный IP клиента (rate limit логина)
+      N8N_DEFAULT_BINARY_DATA_MODE: "filesystem"  # видео на диске, а не в RAM
+      EXECUTIONS_DATA_PRUNE: "true"               # чистка истории запусков (там же бинарные данные)
+      EXECUTIONS_DATA_MAX_AGE: "336"              # 14 дней
+      EXECUTIONS_DATA_PRUNE_MAX_COUNT: "5000"
+      N8N_LOG_LEVEL: "${N8N_LOG_LEVEL:-info}"
+      N8N_DIAGNOSTICS_ENABLED: "false"            # без телеметрии
+      N8N_VERSION_NOTIFICATIONS_ENABLED: "false"
+      N8N_PERSONALIZATION_ENABLED: "false"
+      GENERIC_TIMEZONE: "${TZ:-Europe/Berlin}"
+      TZ: "${TZ:-Europe/Berlin}"
+      BANNER_FONT: "/usr/share/fonts/truetype/dejavu/DejaVuSans.ttf"
+      BANNER_FONT_BOLD: "/usr/share/fonts/truetype/dejavu/DejaVuSans-Bold.ttf"
+      BANNER_TIMEOUT: "300"
+    volumes:
+      - n8n_data:/home/node/.n8n
+      - ./media:/data/media
+      - ./scripts:/data/scripts:ro
+    healthcheck:
+      test: ["CMD", "node", "-e", "fetch('http://127.0.0.1:5678/healthz').then(r=>process.exit(r.ok?0:1)).catch(()=>process.exit(1))"]
+      interval: 30s
+      timeout: 10s
+      retries: 5
+      start_period: 60s
+    security_opt: ["no-new-privileges:true"]
+    mem_limit: "${SVF_N8N_MEM_LIMIT:-1536m}"     # FFmpeg + n8n на маленьком VPS
+    logging: *logging
+    depends_on:
+      shlink:
+        condition: service_started
+
+  shlink:
+    image: "shlinkio/shlink:${SHLINK_VERSION:-stable}"   # для воспроизводимости зафиксируй версию
+    restart: unless-stopped
+    ports:
+      - "127.0.0.1:${SVF_SHLINK_PORT:-8080}:8080"   # публично — только редиректы через прокси (см. deploy/)
+    environment:
+      DEFAULT_DOMAIN: "${SHLINK_DOMAIN:?set SHLINK_DOMAIN in .env}"
+      IS_HTTPS_ENABLED: "true"
+      INITIAL_API_KEY: "${SHLINK_API_KEY:?set SHLINK_API_KEY in .env}"
+      TIMEZONE: "${TZ:-Europe/Berlin}"
+      DISABLE_TRACKING_FROM: ""                  # при желании: свой IP, чтобы не считать свои клики
+    volumes:
+      - shlink_data:/etc/shlink/data   # SQLite по умолчанию — для MVP достаточно
+    security_opt: ["no-new-privileges:true"]
+    mem_limit: "${SVF_SHLINK_MEM_LIMIT:-256m}"
+    logging: *logging
+
+volumes:
+  n8n_data:
+  shlink_data:

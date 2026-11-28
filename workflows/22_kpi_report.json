@@ -1,0 +1,356 @@
+{
+  "id": "svfKpiReport0001",
+  "name": "SVF 22 · KPI report (funnel, cost, ROI, A/B)",
+  "nodes": [
+    {
+      "parameters": {
+        "content": "## 22 KPI report\nПонедельник 09:00, вручную или командой `/stats [дней]`.\nСчитает воронку, качество, охват, затраты (LLM, инфраструктура, сервисы, труд), юнит-экономику (CPM, CPC, стоимость ролика), выручку, ROI/ROAS, эффект автоматизации и A/B типажей (z-тест).\nПишет JSON в `media/reports/` (его читает `docs/dashboard`).",
+        "width": 640,
+        "height": 220,
+        "color": 7
+      },
+      "id": "54433d84-e83e-5c90-a270-156882abb7c1",
+      "name": "Readme",
+      "type": "n8n-nodes-base.stickyNote",
+      "typeVersion": 1,
+      "position": [
+        -80,
+        -320
+      ]
+    },
+    {
+      "parameters": {
+        "rule": {
+          "interval": [
+            {
+              "field": "cronExpression",
+              "expression": "0 9 * * 1"
+            }
+          ]
+        }
+      },
+      "id": "e25811bb-0cda-571c-a170-4760d016249e",
+      "name": "Every Monday 09:00",
+      "type": "n8n-nodes-base.scheduleTrigger",
+      "typeVersion": 1.2,
+      "position": [
+        0,
+        -60
+      ]
+    },
+    {
+      "parameters": {},
+      "id": "b07c1cf1-9689-50be-8bd3-01178d391f46",
+      "name": "Run manually",
+      "type": "n8n-nodes-base.manualTrigger",
+      "typeVersion": 1,
+      "position": [
+        0,
+        100
+      ]
+    },
+    {
+      "parameters": {
+        "workflowInputs": {
+          "values": [
+            {
+              "name": "days",
+              "type": "number"
+            }
+          ]
+        }
+      },
+      "id": "b57097ca-3a56-5298-b456-68e4aacf2ea8",
+      "name": "When called by another workflow",
+      "type": "n8n-nodes-base.executeWorkflowTrigger",
+      "typeVersion": 1.1,
+      "position": [
+        0,
+        260
+      ]
+    },
+    {
+      "parameters": {
+        "jsCode": "// Период отчёта: из /stats [дней], иначе SVF_KPI_DAYS, иначе 7.\nconst d = Number($input.first()?.json?.days) || Number($env.SVF_KPI_DAYS) || 7;\nreturn [{ json: { days: Math.min(Math.max(Math.round(d), 1), 365), generatedAt: new Date().toISOString() } }];"
+      },
+      "id": "eef27290-0a85-5815-96ae-985e59f14fc3",
+      "name": "Params",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        220,
+        100
+      ]
+    },
+    {
+      "parameters": {
+        "resource": "row",
+        "operation": "get",
+        "dataTableId": {
+          "__rl": true,
+          "mode": "name",
+          "value": "svf_products"
+        },
+        "matchType": "allConditions",
+        "filters": {
+          "conditions": []
+        },
+        "returnAll": true
+      },
+      "id": "f9f5047c-5bbf-5519-bc80-ad263e3cf434",
+      "name": "Get products",
+      "type": "n8n-nodes-base.dataTable",
+      "typeVersion": 1.1,
+      "position": [
+        440,
+        100
+      ],
+      "alwaysOutputData": true,
+      "executeOnce": true
+    },
+    {
+      "parameters": {
+        "resource": "row",
+        "operation": "get",
+        "dataTableId": {
+          "__rl": true,
+          "mode": "name",
+          "value": "svf_events"
+        },
+        "matchType": "allConditions",
+        "filters": {
+          "conditions": []
+        },
+        "returnAll": true
+      },
+      "id": "98131b1c-6637-5637-9c74-03eb473c68fc",
+      "name": "Get events",
+      "type": "n8n-nodes-base.dataTable",
+      "typeVersion": 1.1,
+      "position": [
+        660,
+        100
+      ],
+      "alwaysOutputData": true,
+      "executeOnce": true
+    },
+    {
+      "parameters": {
+        "resource": "row",
+        "operation": "get",
+        "dataTableId": {
+          "__rl": true,
+          "mode": "name",
+          "value": "svf_personas"
+        },
+        "matchType": "allConditions",
+        "filters": {
+          "conditions": []
+        },
+        "returnAll": true
+      },
+      "id": "66fac19f-2b08-584e-beba-1824fced357c",
+      "name": "Get personas",
+      "type": "n8n-nodes-base.dataTable",
+      "typeVersion": 1.1,
+      "position": [
+        880,
+        100
+      ],
+      "alwaysOutputData": true,
+      "executeOnce": true
+    },
+    {
+      "parameters": {
+        "jsCode": "// KPI-движок. Все формулы описаны в docs/METRICS.md. Чистая функция от трёх таблиц + конфига.\nconst DAY = 864e5;\nconst params = $('Params').first().json;\nconst days = params.days;\nconst now = Date.parse(params.generatedAt) || Date.now();\nconst since = now - days * DAY;\nconst n = v => (Number.isFinite(Number(v)) ? Number(v) : 0);\nconst num = (k, d) => { const v = String($env[k] ?? '').trim(); const x = Number(v); return v !== '' && Number.isFinite(x) ? x : d; };\nconst cur = String($env.SVF_CURRENCY || 'EUR');\nconst products = $('Get products').all().map(i => i.json).filter(p => p && p.id);\nconst events = $('Get events').all().map(i => i.json).filter(e => e && e.event);\nconst personas = $('Get personas').all().map(i => i.json).filter(p => p && p.name);\nconst ts = e => Date.parse(e.ts || e.createdAt) || 0;\nconst period = events.filter(e => ts(e) >= since && ts(e) <= now);\nconst cnt = name => period.filter(e => e.event === name).length;\nconst ratio = (a, b) => (b > 0 ? a / b : null);\nconst r2 = x => (x === null || !Number.isFinite(x) ? null : Math.round(x * 100) / 100);\nconst r4 = x => (x === null || !Number.isFinite(x) ? null : Math.round(x * 1e4) / 1e4);\n\n// --- 1. Воронка производства (за период) ---\nconst funnel = {\n  scripted: cnt('scripted'), rendered: cnt('rendered'), approved: cnt('approved'),\n  rejected: cnt('rejected'), published: cnt('published'),\n  script_failed: cnt('script_failed'), render_failed: cnt('render_failed'),\n  publish_failed: cnt('publish_failed'), workflow_errors: cnt('workflow_error'),\n};\nconst quality = {\n  approval_rate: r4(ratio(funnel.approved, funnel.approved + funnel.rejected)),\n  render_success_rate: r4(ratio(funnel.rendered, funnel.rendered + funnel.render_failed)),\n  publish_success_rate: r4(ratio(funnel.published, funnel.published + funnel.publish_failed)),\n  script_success_rate: r4(ratio(funnel.scripted, funnel.scripted + funnel.script_failed)),\n};\n// Время цикла: первый scripted → published по товару, медиана в часах.\nconst firstTs = (pid, name) => events.filter(e => e.event === name && n(e.product_id) === pid).map(ts).reduce((a, b) => Math.min(a, b), Infinity);\nconst cycles = period.filter(e => e.event === 'published').map(e => {\n  const s = firstTs(n(e.product_id), 'scripted');\n  return Number.isFinite(s) ? (ts(e) - s) / 36e5 : null;\n}).filter(x => x !== null && x >= 0);\nconst median = a => { if (!a.length) return null; const s = [...a].sort((x, y) => x - y); const m = Math.floor(s.length / 2); return s.length % 2 ? s[m] : (s[m - 1] + s[m]) / 2; };\nquality.cycle_time_median_h = r2(median(cycles));\n\n// --- 2. Охват: прирост за период по снимкам SVF 20, иначе накопительно ---\nconst live = products.filter(p => ['published', 'published_manual'].includes(p.status));\nconst sumP = k => live.reduce((s, p) => s + n(p[k]), 0);\nconst cumulative = { live_pins: live.length, impressions: sumP('impressions'), video_views: sumP('video_views'),\n  saves: sumP('saves'), clicks: sumP('clicks'), outbound_clicks: sumP('outbound_clicks') };\nconst snaps = events.filter(e => e.event === 'metrics_snapshot').map(e => {\n  try { return { t: ts(e), ...JSON.parse(e.detail) }; } catch (err) { return null; } }).filter(Boolean).sort((a, b) => a.t - b.t);\nconst before = [...snaps].reverse().find(s => s.t < since);\nconst delta = k => Math.max(0, cumulative[k] - n(before?.[k]));\nconst reach = { basis: before ? 'period_delta' : 'cumulative', live_pins: cumulative.live_pins,\n  impressions: delta('impressions'), video_views: delta('video_views'), saves: delta('saves'),\n  clicks: delta('clicks'), outbound_clicks: delta('outbound_clicks') };\nreach.ctr = r4(ratio(reach.clicks, reach.impressions));\nreach.engagement_rate = r4(ratio(reach.saves + reach.clicks, reach.impressions));\n\n// --- 3. Затраты (за период) ---\nconst llm = period.filter(e => e.event === 'scripted').reduce((s, e) => s + n(e.value), 0);\nconst infra = num('SVF_COST_INFRA_MONTH', 5) * num('SVF_COST_INFRA_SHARE', 1) * days / 30;\nconst tools = num('SVF_COST_TOOLS_MONTH', 0) * days / 30;\nconst minutes = num('SVF_MANUAL_MINUTES_PER_VIDEO', 8);\nconst rate = num('SVF_HOURLY_RATE', 0);\nconst videos = funnel.rendered;\nconst labor = videos * minutes / 60 * rate;\nconst total = llm + infra + tools + labor;\nconst cost = { currency: cur, llm: r2(llm), infra: r2(infra), tools: r2(tools), labor: r2(labor), total: r2(total) };\n\n// --- 4. Выручка и юнит-экономика ---\nconst revenue = period.filter(e => e.event === 'revenue').reduce((s, e) => s + n(e.value), 0);\nconst unit = {\n  cost_per_video: r2(ratio(total, videos)), cost_per_pin: r2(ratio(total, funnel.published)),\n  cpm: r2(ratio(total * 1000, reach.impressions)), cpc: r2(ratio(total, reach.clicks)),\n  epc: r2(ratio(revenue, reach.clicks)), revenue: r2(revenue), profit: r2(revenue - total),\n  roi: r4(total > 0 ? (revenue - total) / total : null), roas: r2(ratio(revenue, total)),\n  llm_cost_per_script: r4(ratio(llm, funnel.scripted)),\n};\n// Эффект автоматизации: сколько времени сэкономлено против полностью ручного процесса.\nconst baseline = num('SVF_BASELINE_MINUTES_PER_VIDEO', 45);\nconst savedH = videos * Math.max(baseline - minutes, 0) / 60;\nconst automation = { baseline_min_per_video: baseline, actual_min_per_video: minutes,\n  hours_saved: r2(savedH), value_saved: r2(savedH * (rate || num('SVF_BASELINE_HOURLY_RATE', 25))),\n  time_reduction: r4(ratio(baseline - minutes, baseline)) };\n\n// --- 5. A/B типажей + z-тест двух долей для CTR лидера против второго ---\nconst groups = {};\nfor (const p of live) {\n  const k = p.persona || 'unknown';\n  groups[k] ??= { name: k, pins: 0, clicks: 0, impressions: 0 };\n  groups[k].pins += 1; groups[k].clicks += n(p.clicks); groups[k].impressions += n(p.impressions);\n}\nconst ab = Object.values(groups).map(g => ({ ...g, avg_clicks: r2(g.clicks / g.pins), ctr: r4(ratio(g.clicks, g.impressions)) }))\n  .sort((a, b) => (b.ctr ?? -1) - (a.ctr ?? -1) || b.avg_clicks - a.avg_clicks);\nconst erf = x => { const s = Math.sign(x); x = Math.abs(x); const t = 1 / (1 + 0.3275911 * x);\n  return s * (1 - (((((1.061405429 * t - 1.453152027) * t) + 1.421413741) * t - 0.284496736) * t + 0.254829592) * t * Math.exp(-x * x)); };\nlet abTest = null;\nconst [a, b] = ab.filter(g => g.impressions > 0);\nif (a && b) {\n  const p1 = a.clicks / a.impressions, p2 = b.clicks / b.impressions;\n  const pp = (a.clicks + b.clicks) / (a.impressions + b.impressions);\n  const se = Math.sqrt(pp * (1 - pp) * (1 / a.impressions + 1 / b.impressions));\n  const z = se > 0 ? (p1 - p2) / se : 0;\n  const p = 2 * (1 - 0.5 * (1 + erf(Math.abs(z) / Math.SQRT2)));\n  abTest = { leader: a.name, runner_up: b.name, lift: r4(p2 > 0 ? p1 / p2 - 1 : null), z: r2(z), p_value: r4(p), significant: p < 0.05 };\n}\n\n// --- 6. Ряд для графиков (снимки SVF 20) ---\nconst series = snaps.filter(s => s.t >= since).map(s => ({ date: new Date(s.t).toISOString().slice(0, 10),\n  impressions: n(s.impressions), clicks: n(s.clicks), pins: n(s.pins) }));\n\nconst report = { generated_at: params.generatedAt, period_days: days, funnel, quality, reach, cost, unit,\n  automation, ab: { personas: ab, test: abTest, active_personas: personas.filter(p => p.active).length }, series,\n  pipeline: products.reduce((acc, p) => (acc[p.status] = (acc[p.status] || 0) + 1, acc), {}) };\n\n// --- Текст для Telegram ---\nconst esc = s => String(s ?? '').replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;');\nconst f = (x, d = 0) => (x === null || x === undefined ? '—' : Number(x).toLocaleString('de-DE', { minimumFractionDigits: d, maximumFractionDigits: d }));\nconst pct = x => (x === null ? '—' : (x * 100).toFixed(1) + '%');\nconst money = x => (x === null ? '—' : f(x, 2) + ' ' + cur);\nconst lines = [\n  `📈 <b>KPI за ${days} дн.</b>`,\n  `🏭 Производство: ${funnel.scripted} сценариев → ${funnel.rendered} роликов → ${funnel.approved} одобрено → ${funnel.published} опубликовано`,\n  `✅ Качество: одобрение ${pct(quality.approval_rate)} · рендер ${pct(quality.render_success_rate)} · публикация ${pct(quality.publish_success_rate)} · цикл ${quality.cycle_time_median_h ?? '—'} ч · ошибок ${funnel.workflow_errors}`,\n  `👀 Охват${reach.basis === 'cumulative' ? ' (накоп.)' : ''}: ${f(reach.impressions)} показов · ${f(reach.video_views)} просмотров · ${f(reach.clicks)} кликов · CTR ${pct(reach.ctr)}`,\n  `💸 Затраты: ${money(cost.total)} (LLM ${money(cost.llm)} · инфра ${money(cost.infra)} · сервисы ${money(cost.tools)} · труд ${money(cost.labor)})`,\n  `📐 Юнит: ${money(unit.cost_per_video)}/ролик · CPM ${money(unit.cpm)} · CPC ${money(unit.cpc)}`,\n  `💶 Выручка ${money(unit.revenue)} · прибыль ${money(unit.profit)} · ROI ${pct(unit.roi)} · ROAS ${unit.roas ?? '—'}`,\n  `⏱ Автоматизация: −${pct(automation.time_reduction)} времени на ролик, сэкономлено ${f(automation.hours_saved, 1)} ч (≈ ${money(automation.value_saved)})`,\n];\nif (ab.length) lines.push('🧪 Типажи: ' + ab.slice(0, 3).map(g => `${esc(g.name)} CTR ${pct(g.ctr)} (${g.pins} пин.)`).join(' · ') +\n  (abTest ? ` · p=${abTest.p_value}${abTest.significant ? ' ✔ значимо' : ' (мало данных)'}` : ''));\nreturn [{ json: { report, text: lines.join('\\n').slice(0, 4000) } }];"
+      },
+      "id": "0f932101-57bc-552b-9ffd-29e65bba5885",
+      "name": "Compute KPIs",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        1100,
+        100
+      ]
+    },
+    {
+      "parameters": {
+        "chatId": "={{ $env.SVF_TELEGRAM_ADMIN_CHAT_ID }}",
+        "text": "={{ $json.text }}",
+        "additionalFields": {
+          "appendAttribution": false,
+          "parse_mode": "HTML",
+          "disable_web_page_preview": true
+        }
+      },
+      "id": "990f7ebe-fc62-5cdd-9dd8-a2de21170d64",
+      "name": "Telegram: KPI report",
+      "type": "n8n-nodes-base.telegram",
+      "typeVersion": 1.2,
+      "position": [
+        1320,
+        260
+      ],
+      "credentials": {
+        "telegramApi": {
+          "id": "svfCredTelegram1",
+          "name": "SVF Telegram Bot"
+        }
+      },
+      "webhookId": "e699923e-3f8a-59e2-9104-a16151eaf6c8"
+    },
+    {
+      "parameters": {
+        "operation": "toJson",
+        "mode": "once",
+        "options": {
+          "format": true,
+          "fileName": "kpi.json"
+        }
+      },
+      "id": "2932555f-41af-528c-8243-e1f7ae190d3f",
+      "name": "Report → JSON file",
+      "type": "n8n-nodes-base.convertToFile",
+      "typeVersion": 1.1,
+      "position": [
+        1320,
+        40
+      ]
+    },
+    {
+      "parameters": {
+        "operation": "write",
+        "fileName": "={{ $env.SVF_MEDIA_DIR }}/reports/kpi-{{ $now.toFormat('yyyy-MM-dd') }}.json",
+        "dataPropertyName": "data",
+        "options": {}
+      },
+      "id": "3f3b75ce-1d60-5803-bf8e-8f7d02722ac4",
+      "name": "Save report",
+      "type": "n8n-nodes-base.readWriteFile",
+      "typeVersion": 1,
+      "position": [
+        1540,
+        40
+      ],
+      "onError": "continueRegularOutput"
+    }
+  ],
+  "connections": {
+    "Every Monday 09:00": {
+      "main": [
+        [
+          {
+            "node": "Params",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Run manually": {
+      "main": [
+        [
+          {
+            "node": "Params",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "When called by another workflow": {
+      "main": [
+        [
+          {
+            "node": "Params",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Params": {
+      "main": [
+        [
+          {
+            "node": "Get products",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Get products": {
+      "main": [
+        [
+          {
+            "node": "Get events",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Get events": {
+      "main": [
+        [
+          {
+            "node": "Get personas",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Get personas": {
+      "main": [
+        [
+          {
+            "node": "Compute KPIs",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Compute KPIs": {
+      "main": [
+        [
+          {
+            "node": "Telegram: KPI report",
+            "type": "main",
+            "index": 0
+          },
+          {
+            "node": "Report → JSON file",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Report → JSON file": {
+      "main": [
+        [
+          {
+            "node": "Save report",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "settings": {
+    "executionOrder": "v1",
+    "saveManualExecutions": true,
+    "timezone": "Europe/Berlin",
+    "errorWorkflow": "svfErrorHandler1"
+  },
+  "active": false,
+  "pinData": {},
+  "tags": [],
+  "meta": {
+    "templateCredsSetupCompleted": false
+  }
+}

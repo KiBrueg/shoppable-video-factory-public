@@ -1,0 +1,91 @@
+{
+  "id": "svfPubStub000001",
+  "name": "SVF 19 · Publish → stub (TikTok / YouTube / Instagram)",
+  "nodes": [
+    {
+      "parameters": {
+        "workflowInputs": {
+          "values": [
+            {
+              "name": "platform",
+              "type": "string"
+            },
+            {
+              "name": "productId",
+              "type": "number"
+            }
+          ]
+        }
+      },
+      "id": "b63facc5-28c3-502f-8dff-d01afdaf7c67",
+      "name": "When called by another workflow",
+      "type": "n8n-nodes-base.executeWorkflowTrigger",
+      "typeVersion": 1.1,
+      "position": [
+        0,
+        0
+      ]
+    },
+    {
+      "parameters": {
+        "mode": "manual",
+        "assignments": {
+          "assignments": [
+            {
+              "id": "Result: skipped/platform",
+              "name": "platform",
+              "value": "={{ $json.platform }}",
+              "type": "string"
+            },
+            {
+              "id": "Result: skipped/status",
+              "name": "status",
+              "value": "skipped",
+              "type": "string"
+            },
+            {
+              "id": "Result: skipped/reason",
+              "name": "reason",
+              "value": "platform not enabled yet",
+              "type": "string"
+            }
+          ]
+        },
+        "options": {}
+      },
+      "id": "4e52a2f2-c7ce-5ecb-9fde-56712c3efe90",
+      "name": "Result: skipped",
+      "type": "n8n-nodes-base.set",
+      "typeVersion": 3.4,
+      "position": [
+        240,
+        0
+      ]
+    }
+  ],
+  "connections": {
+    "When called by another workflow": {
+      "main": [
+        [
+          {
+            "node": "Result: skipped",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "settings": {
+    "executionOrder": "v1",
+    "saveManualExecutions": true,
+    "timezone": "Europe/Berlin",
+    "errorWorkflow": "svfErrorHandler1"
+  },
+  "active": false,
+  "pinData": {},
+  "tags": [],
+  "meta": {
+    "templateCredsSetupCompleted": false
+  }
+}

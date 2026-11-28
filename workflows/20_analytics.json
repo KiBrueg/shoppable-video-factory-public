@@ -1,0 +1,511 @@
+{
+  "id": "svfAnalytics0001",
+  "name": "SVF 20 · Analytics (clicks + reach)",
+  "nodes": [
+    {
+      "parameters": {
+        "content": "## 20 Analytics\nКаждый вечер: клики из Shlink (не-Amazon ссылки) + охват из Pinterest Analytics API (если `SVF_PINTEREST_ANALYTICS=true` и у пина есть `pin_id`).\nПишет метрики в svf_products, A/B-статистику в svf_personas, снимок итогов в svf_events (для KPI-приростов) и сводку в Telegram.",
+        "width": 620,
+        "height": 220,
+        "color": 7
+      },
+      "id": "7cc8c2a2-821a-5de1-9364-528ba8d7fa6b",
+      "name": "Readme",
+      "type": "n8n-nodes-base.stickyNote",
+      "typeVersion": 1,
+      "position": [
+        -80,
+        -320
+      ]
+    },
+    {
+      "parameters": {
+        "rule": {
+          "interval": [
+            {
+              "field": "cronExpression",
+              "expression": "0 22 * * *"
+            }
+          ]
+        }
+      },
+      "id": "bf41fdb9-2dc3-5dff-a36b-c2b873e3bd5c",
+      "name": "Every day 22:00",
+      "type": "n8n-nodes-base.scheduleTrigger",
+      "typeVersion": 1.2,
+      "position": [
+        0,
+        0
+      ]
+    },
+    {
+      "parameters": {},
+      "id": "5dd67414-4d2b-5932-944b-e01ba89d07ca",
+      "name": "Run manually",
+      "type": "n8n-nodes-base.manualTrigger",
+      "typeVersion": 1,
+      "position": [
+        0,
+        180
+      ]
+    },
+    {
+      "parameters": {
+        "resource": "row",
+        "operation": "get",
+        "dataTableId": {
+          "__rl": true,
+          "mode": "name",
+          "value": "svf_products"
+        },
+        "matchType": "allConditions",
+        "filters": {
+          "conditions": []
+        },
+        "returnAll": true
+      },
+      "id": "468afbb1-ba91-5997-9368-ef6c5540e614",
+      "name": "All products",
+      "type": "n8n-nodes-base.dataTable",
+      "typeVersion": 1.1,
+      "position": [
+        220,
+        80
+      ]
+    },
+    {
+      "parameters": {
+        "jsCode": "// Только реально опубликованные пины (api и manual). dry_run не публичен → не считаем.\nconst LIVE = ['published', 'published_manual'];\nreturn $input.all().map(i => i.json).filter(p => p && p.id && LIVE.includes(p.status)).map(p => ({ json: p }));"
+      },
+      "id": "8cd912aa-6ce3-5b38-819c-8c4dfa2e3ba7",
+      "name": "Live pins",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        440,
+        80
+      ]
+    },
+    {
+      "parameters": {
+        "url": "={{ $env.SVF_SHLINK_BASE_URL }}/rest/v3/short-urls/{{ $('Live pins').all()[$itemIndex].json.short_code || 'none' }}",
+        "authentication": "genericCredentialType",
+        "genericAuthType": "httpHeaderAuth",
+        "options": {
+          "timeout": 15000
+        }
+      },
+      "id": "17d543c9-d888-5d16-a037-f1daea9b36a2",
+      "name": "Shlink: visits",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        660,
+        80
+      ],
+      "credentials": {
+        "httpHeaderAuth": {
+          "id": "svfCredShlinkKey",
+          "name": "SVF Shlink API Key"
+        }
+      },
+      "retryOnFail": true,
+      "maxTries": 2,
+      "onError": "continueRegularOutput"
+    },
+    {
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "loose",
+            "version": 2
+          },
+          "conditions": [
+            {
+              "id": "bba92919-49d9-56f5-9fdb-cb16a09461c6",
+              "leftValue": "={{ $env.SVF_PINTEREST_ANALYTICS === 'true' }}",
+              "operator": {
+                "type": "boolean",
+                "operation": "true",
+                "singleValue": true
+              }
+            }
+          ],
+          "combinator": "and"
+        },
+        "options": {}
+      },
+      "id": "7747f3a7-e9e9-5b7b-997a-e2a7f8c8bdc2",
+      "name": "Pinterest analytics on?",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2.2,
+      "position": [
+        880,
+        80
+      ]
+    },
+    {
+      "parameters": {
+        "url": "={{ $env.SVF_PINTEREST_API_BASE }}/pins/{{ $('Live pins').all()[$itemIndex].json.pin_id || 'none' }}/analytics?start_date={{ DateTime.max(DateTime.fromISO($('Live pins').all()[$itemIndex].json.published_at || $now.toISO()), $now.minus({ days: 89 })).toFormat('yyyy-MM-dd') }}&end_date={{ $now.toFormat('yyyy-MM-dd') }}&metric_types=IMPRESSION,SAVE,PIN_CLICK,OUTBOUND_CLICK,VIDEO_MRC_VIEW,VIDEO_START&app_types=ALL&split_field=NO_SPLIT",
+        "authentication": "genericCredentialType",
+        "genericAuthType": "httpHeaderAuth",
+        "options": {
+          "timeout": 20000
+        }
+      },
+      "id": "84dea566-df38-5284-8057-85ff8cc1de25",
+      "name": "Pinterest: pin analytics",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        1100,
+        -40
+      ],
+      "credentials": {
+        "httpHeaderAuth": {
+          "id": "svfCredPinterest",
+          "name": "SVF Pinterest Token"
+        }
+      },
+      "retryOnFail": true,
+      "maxTries": 2,
+      "onError": "continueRegularOutput"
+    },
+    {
+      "parameters": {
+        "jsCode": "// Сводим ответы Shlink и Pinterest Analytics по каждому пину (порядок элементов 1:1).\nconst live = $('Live pins').all().map(i => i.json);\nconst shl = $('Shlink: visits').all().map(i => i.json);\nlet pin = [];\ntry { pin = $('Pinterest: pin analytics').all().map(i => i.json); } catch (e) { pin = []; }\nconst n = v => (Number.isFinite(Number(v)) ? Number(v) : 0);\n// Pinterest v5: { all: { lifetime_metrics | summary_metrics | daily_metrics[] } } — берём что есть.\nconst pinMetrics = r => {\n  if (!r || r.error) return null;\n  const a = r.all ?? r;\n  const s = a.lifetime_metrics ?? a.summary_metrics;\n  if (s && typeof s === 'object') return s;\n  if (Array.isArray(a.daily_metrics)) return a.daily_metrics.reduce((acc, d) => {\n    for (const [k, v] of Object.entries(d.metrics ?? {})) acc[k] = (acc[k] || 0) + n(v);\n    return acc; }, {});\n  return null;\n};\nreturn live.map((p, i) => {\n  const s = shl[i] && !shl[i].error && shl[i].visitsSummary ? shl[i].visitsSummary : null;\n  const m = pinMetrics(pin[i]);\n  const shlinkClicks = p.short_code && s ? n(s.nonBots ?? s.total) : null;\n  const outbound = m ? n(m.OUTBOUND_CLICK) : n(p.outbound_clicks);\n  const clicks = shlinkClicks ?? (m ? outbound : n(p.clicks));\n  return { json: {\n    id: p.id, persona: p.persona || 'unknown', title: p.pin_title,\n    prev_clicks: n(p.clicks),\n    clicks,\n    impressions: m ? n(m.IMPRESSION) : n(p.impressions),\n    video_views: m ? n(m.VIDEO_MRC_VIEW ?? m.VIDEO_START) : n(p.video_views),\n    saves: m ? n(m.SAVE) : n(p.saves),\n    outbound_clicks: outbound,\n    source: [s ? 'shlink' : null, m ? 'pinterest' : null].filter(Boolean).join('+') || 'cached',\n  } };\n});"
+      },
+      "id": "78bb15e2-3020-568f-9561-43fdd8be3840",
+      "name": "Compute metrics",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        1320,
+        80
+      ]
+    },
+    {
+      "parameters": {
+        "resource": "row",
+        "operation": "update",
+        "dataTableId": {
+          "__rl": true,
+          "mode": "name",
+          "value": "svf_products"
+        },
+        "matchType": "allConditions",
+        "filters": {
+          "conditions": [
+            {
+              "keyName": "id",
+              "condition": "eq",
+              "keyValue": "={{ $json.id }}"
+            }
+          ]
+        },
+        "columns": {
+          "mappingMode": "defineBelow",
+          "value": {
+            "clicks": "={{ $json.clicks }}",
+            "impressions": "={{ $json.impressions }}",
+            "video_views": "={{ $json.video_views }}",
+            "saves": "={{ $json.saves }}",
+            "outbound_clicks": "={{ $json.outbound_clicks }}",
+            "metrics_at": "={{ $now.toISO() }}"
+          },
+          "matchingColumns": [],
+          "schema": [],
+          "attemptToConvertTypes": false,
+          "convertFieldsToString": false
+        },
+        "options": {}
+      },
+      "id": "18320470-4e9f-5e67-b4dc-2c18e02e8539",
+      "name": "Save metrics",
+      "type": "n8n-nodes-base.dataTable",
+      "typeVersion": 1.1,
+      "position": [
+        1540,
+        -60
+      ]
+    },
+    {
+      "parameters": {
+        "jsCode": "// A/B по типажам: пины, средние клики, CTR (клики / показы). Пишется в svf_personas\n// и используется бандитом в SVF 01 (больше кликов → чаще выбирается).\nconst rows = $('Compute metrics').all().map(i => i.json);\nconst by = {};\nfor (const r of rows) {\n  const k = r.persona || 'unknown';\n  by[k] ??= { name: k, pins: 0, clicks: 0, impressions: 0 };\n  by[k].pins += 1; by[k].clicks += r.clicks; by[k].impressions += r.impressions;\n}\nreturn Object.values(by).filter(p => p.name !== 'unknown').map(p => ({ json: {\n  name: p.name, pins: p.pins,\n  avg_clicks: Math.round((p.clicks / p.pins) * 100) / 100,\n  ctr: p.impressions > 0 ? Math.round((p.clicks / p.impressions) * 1e4) / 1e4 : 0,\n} }));"
+      },
+      "id": "95bcce9c-b033-5b1a-9b0c-c7e368a65a79",
+      "name": "Persona stats",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        1540,
+        100
+      ]
+    },
+    {
+      "parameters": {
+        "resource": "row",
+        "operation": "update",
+        "dataTableId": {
+          "__rl": true,
+          "mode": "name",
+          "value": "svf_personas"
+        },
+        "matchType": "allConditions",
+        "filters": {
+          "conditions": [
+            {
+              "keyName": "name",
+              "condition": "eq",
+              "keyValue": "={{ $json.name }}"
+            }
+          ]
+        },
+        "columns": {
+          "mappingMode": "defineBelow",
+          "value": {
+            "pins": "={{ $json.pins }}",
+            "avg_clicks": "={{ $json.avg_clicks }}",
+            "ctr": "={{ $json.ctr }}"
+          },
+          "matchingColumns": [],
+          "schema": [],
+          "attemptToConvertTypes": false,
+          "convertFieldsToString": false
+        },
+        "options": {}
+      },
+      "id": "c5955348-beba-510c-b1f8-ec51f2d615ca",
+      "name": "Save persona stats",
+      "type": "n8n-nodes-base.dataTable",
+      "typeVersion": 1.1,
+      "position": [
+        1760,
+        100
+      ]
+    },
+    {
+      "parameters": {
+        "jsCode": "// Ежедневная сводка + снимок итогов (для расчёта приростов за период в KPI-отчёте).\nconst rows = $('Compute metrics').all().map(i => i.json);\nconst sum = k => rows.reduce((s, r) => s + (Number(r[k]) || 0), 0);\nconst totals = { pins: rows.length, clicks: sum('clicks'), impressions: sum('impressions'),\n  video_views: sum('video_views'), saves: sum('saves'), outbound_clicks: sum('outbound_clicks') };\nconst today = totals.clicks - sum('prev_clicks');\nconst esc = s => String(s ?? '').replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;');\nconst fmt = x => Number(x).toLocaleString('de-DE');\nconst top = [...rows].sort((a, b) => b.clicks - a.clicks).slice(0, 3)\n  .map(r => `#P${r.id} · ${fmt(r.clicks)} кл. · ${esc(String(r.title ?? '').slice(0, 40))}`).join('\\n');\nconst ctr = totals.impressions > 0 ? ` · CTR ${(totals.clicks / totals.impressions * 100).toFixed(2)}%` : '';\nconst text = `📊 <b>Аналитика</b>: ${fmt(totals.pins)} пинов · ${fmt(totals.impressions)} показов · ${fmt(totals.clicks)} кликов (+${fmt(Math.max(today, 0))} за день)${ctr}\\n${top}`;\nreturn [{ json: { text, totals, snapshot: JSON.stringify(totals) } }];"
+      },
+      "id": "edd2536c-ce1f-58af-973f-f2af57ffecc9",
+      "name": "Daily summary",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        1540,
+        260
+      ]
+    },
+    {
+      "parameters": {
+        "resource": "row",
+        "operation": "insert",
+        "dataTableId": {
+          "__rl": true,
+          "mode": "name",
+          "value": "svf_events"
+        },
+        "columns": {
+          "mappingMode": "defineBelow",
+          "value": {
+            "ts": "={{ $now.toISO() }}",
+            "event": "metrics_snapshot",
+            "product_id": "={{ Number(0) || 0 }}",
+            "workflow": "={{ $workflow.name }}",
+            "detail": "={{ $json.snapshot }}",
+            "value": "={{ Number($json.totals.clicks) || 0 }}"
+          },
+          "matchingColumns": [],
+          "schema": [],
+          "attemptToConvertTypes": false,
+          "convertFieldsToString": false
+        },
+        "options": {}
+      },
+      "id": "437035c4-028e-557e-a22e-d7e5b862ac6d",
+      "name": "Log: metrics_snapshot",
+      "type": "n8n-nodes-base.dataTable",
+      "typeVersion": 1.1,
+      "position": [
+        1760,
+        380
+      ],
+      "onError": "continueRegularOutput"
+    },
+    {
+      "parameters": {
+        "chatId": "={{ $env.SVF_TELEGRAM_ADMIN_CHAT_ID }}",
+        "text": "={{ $json.text }}",
+        "additionalFields": {
+          "appendAttribution": false,
+          "parse_mode": "HTML",
+          "disable_web_page_preview": true
+        }
+      },
+      "id": "8639091e-7704-5362-b01e-8cc829d3aaaf",
+      "name": "Telegram: daily stats",
+      "type": "n8n-nodes-base.telegram",
+      "typeVersion": 1.2,
+      "position": [
+        1760,
+        260
+      ],
+      "credentials": {
+        "telegramApi": {
+          "id": "svfCredTelegram1",
+          "name": "SVF Telegram Bot"
+        }
+      },
+      "webhookId": "e47b25fc-3ff0-59ab-a78c-89d423c87d39"
+    }
+  ],
+  "connections": {
+    "Every day 22:00": {
+      "main": [
+        [
+          {
+            "node": "All products",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Run manually": {
+      "main": [
+        [
+          {
+            "node": "All products",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "All products": {
+      "main": [
+        [
+          {
+            "node": "Live pins",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Live pins": {
+      "main": [
+        [
+          {
+            "node": "Shlink: visits",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Shlink: visits": {
+      "main": [
+        [
+          {
+            "node": "Pinterest analytics on?",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Pinterest analytics on?": {
+      "main": [
+        [
+          {
+            "node": "Pinterest: pin analytics",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Compute metrics",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Pinterest: pin analytics": {
+      "main": [
+        [
+          {
+            "node": "Compute metrics",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Compute metrics": {
+      "main": [
+        [
+          {
+            "node": "Save metrics",
+            "type": "main",
+            "index": 0
+          },
+          {
+            "node": "Persona stats",
+            "type": "main",
+            "index": 0
+          },
+          {
+            "node": "Daily summary",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Persona stats": {
+      "main": [
+        [
+          {
+            "node": "Save persona stats",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Daily summary": {
+      "main": [
+        [
+          {
+            "node": "Log: metrics_snapshot",
+            "type": "main",
+            "index": 0
+          },
+          {
+            "node": "Telegram: daily stats",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "settings": {
+    "executionOrder": "v1",
+    "saveManualExecutions": true,
+    "timezone": "Europe/Berlin",
+    "errorWorkflow": "svfErrorHandler1"
+  },
+  "active": false,
+  "pinData": {},
+  "tags": [],
+  "meta": {
+    "templateCredsSetupCompleted": false
+  }
+}

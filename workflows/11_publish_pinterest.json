@@ -1,0 +1,714 @@
+{
+  "id": "svfPubPinterest1",
+  "name": "SVF 11 · Publish → Pinterest",
+  "nodes": [
+    {
+      "parameters": {
+        "content": "## 11 Pinterest\n`SVF_PUBLISH_MODE`:\n- **dry_run** — ничего не публикует (по умолчанию)\n- **manual** — шлёт готовый ролик + тексты в Telegram, публикуешь руками (потом `/pin #P<id> <url>` для аналитики)\n- **api** — Pinterest API v5: validate → register media → upload (S3) → poll → create pin.\nTrial access работает с `api-sandbox.pinterest.com`.",
+        "width": 600,
+        "height": 280,
+        "color": 7
+      },
+      "id": "4989ccb3-43f1-5697-b07a-07e1a95f6212",
+      "name": "Readme",
+      "type": "n8n-nodes-base.stickyNote",
+      "typeVersion": 1,
+      "position": [
+        -80,
+        -420
+      ]
+    },
+    {
+      "parameters": {
+        "workflowInputs": {
+          "values": [
+            {
+              "name": "productId",
+              "type": "number"
+            },
+            {
+              "name": "videoPath",
+              "type": "string"
+            },
+            {
+              "name": "title",
+              "type": "string"
+            },
+            {
+              "name": "description",
+              "type": "string"
+            },
+            {
+              "name": "link",
+              "type": "string"
+            }
+          ]
+        }
+      },
+      "id": "ed241680-2a00-556d-a1c0-05ec82267fc5",
+      "name": "When called by another workflow",
+      "type": "n8n-nodes-base.executeWorkflowTrigger",
+      "typeVersion": 1.1,
+      "position": [
+        0,
+        0
+      ]
+    },
+    {
+      "parameters": {
+        "rules": {
+          "values": [
+            {
+              "conditions": {
+                "options": {
+                  "caseSensitive": true,
+                  "leftValue": "",
+                  "typeValidation": "loose",
+                  "version": 2
+                },
+                "conditions": [
+                  {
+                    "id": "5b738d7c-128b-5886-9267-959457f801fd",
+                    "leftValue": "={{ $env.SVF_PUBLISH_MODE }}",
+                    "operator": {
+                      "type": "string",
+                      "operation": "equals"
+                    },
+                    "rightValue": "api"
+                  }
+                ],
+                "combinator": "and"
+              },
+              "renameOutput": true,
+              "outputKey": "api"
+            },
+            {
+              "conditions": {
+                "options": {
+                  "caseSensitive": true,
+                  "leftValue": "",
+                  "typeValidation": "loose",
+                  "version": 2
+                },
+                "conditions": [
+                  {
+                    "id": "ad564e3c-5c92-5e30-8627-d7993a2a77d6",
+                    "leftValue": "={{ $env.SVF_PUBLISH_MODE }}",
+                    "operator": {
+                      "type": "string",
+                      "operation": "equals"
+                    },
+                    "rightValue": "manual"
+                  }
+                ],
+                "combinator": "and"
+              },
+              "renameOutput": true,
+              "outputKey": "manual"
+            }
+          ]
+        },
+        "options": {
+          "fallbackOutput": "extra",
+          "renameFallbackOutput": "dry_run"
+        }
+      },
+      "id": "5ffea3a2-cacb-5127-a265-9c6706ea03e4",
+      "name": "Publish mode",
+      "type": "n8n-nodes-base.switch",
+      "typeVersion": 3.2,
+      "position": [
+        220,
+        0
+      ]
+    },
+    {
+      "parameters": {
+        "jsCode": "// Проверка входа и конфигурации до обращения к API (fail fast, понятная ошибка).\nconst i = $('When called by another workflow').first().json;\nconst board = String($env.SVF_PINTEREST_BOARD_ID ?? '').trim();\nconst errors = [];\nif (!/^\\d{6,25}$/.test(board) || /^0+$/.test(board)) errors.push('SVF_PINTEREST_BOARD_ID не задан (числовой id доски)');\nconst httpsOk = u => /^https:\\/\\//.test(String(u ?? '')) || (String($env.SVF_TEST_MODE ?? '') === 'true' && /^http:\\/\\/127\\.0\\.0\\.1:\\d+\\//.test(String(u ?? '')));\nif (!httpsOk($env.SVF_PINTEREST_API_BASE)) errors.push('SVF_PINTEREST_API_BASE должен быть https');\nif (!String(i.videoPath ?? '').trim()) errors.push('videoPath пуст');\nif (!httpsOk(i.link)) errors.push('link должен быть https');\nif (!String(i.title ?? '').trim()) errors.push('title пуст');\nif (errors.length) throw new Error('Pinterest config/input invalid: ' + errors.join('; '));\nreturn [{ json: {\n  productId: i.productId,\n  videoPath: i.videoPath,\n  board_id: board,\n  title: String(i.title).slice(0, 100),\n  description: String(i.description ?? '').slice(0, 800),   // лимит Pinterest — 800\n  link: String(i.link).slice(0, 2048),\n} }];"
+      },
+      "id": "032980e9-26b5-5697-9530-03a5251ac05a",
+      "name": "Validate input",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        440,
+        -200
+      ]
+    },
+    {
+      "parameters": {
+        "method": "POST",
+        "url": "={{ $env.SVF_PINTEREST_API_BASE }}/media",
+        "authentication": "genericCredentialType",
+        "genericAuthType": "httpHeaderAuth",
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "={\"media_type\": \"video\"}",
+        "options": {
+          "timeout": 30000
+        }
+      },
+      "id": "55d719e4-2b20-52ce-8f71-0e4421e41c0b",
+      "name": "Register media upload",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        660,
+        -200
+      ],
+      "credentials": {
+        "httpHeaderAuth": {
+          "id": "svfCredPinterest",
+          "name": "SVF Pinterest Token"
+        }
+      },
+      "retryOnFail": true,
+      "maxTries": 3,
+      "waitBetweenTries": 5000
+    },
+    {
+      "parameters": {
+        "operation": "read",
+        "fileSelector": "={{ $('Validate input').first().json.videoPath }}",
+        "options": {
+          "dataPropertyName": "data"
+        }
+      },
+      "id": "abc1f2a8-d498-5974-9733-c86b9150446b",
+      "name": "Read video file",
+      "type": "n8n-nodes-base.readWriteFile",
+      "typeVersion": 1,
+      "position": [
+        880,
+        -200
+      ]
+    },
+    {
+      "parameters": {
+        "method": "POST",
+        "url": "={{ $('Register media upload').first().json.upload_url }}",
+        "sendBody": true,
+        "contentType": "multipart-form-data",
+        "bodyParameters": {
+          "parameters": [
+            {
+              "name": "x-amz-date",
+              "value": "={{ $('Register media upload').first().json.upload_parameters['x-amz-date'] }}"
+            },
+            {
+              "name": "x-amz-signature",
+              "value": "={{ $('Register media upload').first().json.upload_parameters['x-amz-signature'] }}"
+            },
+            {
+              "name": "x-amz-security-token",
+              "value": "={{ $('Register media upload').first().json.upload_parameters['x-amz-security-token'] }}"
+            },
+            {
+              "name": "x-amz-algorithm",
+              "value": "={{ $('Register media upload').first().json.upload_parameters['x-amz-algorithm'] }}"
+            },
+            {
+              "name": "key",
+              "value": "={{ $('Register media upload').first().json.upload_parameters['key'] }}"
+            },
+            {
+              "name": "policy",
+              "value": "={{ $('Register media upload').first().json.upload_parameters['policy'] }}"
+            },
+            {
+              "name": "x-amz-credential",
+              "value": "={{ $('Register media upload').first().json.upload_parameters['x-amz-credential'] }}"
+            },
+            {
+              "name": "Content-Type",
+              "value": "={{ $('Register media upload').first().json.upload_parameters['Content-Type'] }}"
+            },
+            {
+              "parameterType": "formBinaryData",
+              "name": "file",
+              "inputDataFieldName": "data"
+            }
+          ]
+        },
+        "options": {
+          "timeout": 180000
+        }
+      },
+      "id": "f39bb668-f4f6-5554-baee-d7e722b30dd4",
+      "name": "Upload to S3",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        1100,
+        -200
+      ],
+      "retryOnFail": true,
+      "maxTries": 2,
+      "waitBetweenTries": 5000
+    },
+    {
+      "parameters": {
+        "amount": 10
+      },
+      "id": "55cc7c85-ea33-562e-a7df-257631204bc1",
+      "name": "Wait 10s",
+      "type": "n8n-nodes-base.wait",
+      "typeVersion": 1.1,
+      "position": [
+        1320,
+        -200
+      ],
+      "webhookId": "20f8713c-ad9f-530c-8393-ad9f69c1d982"
+    },
+    {
+      "parameters": {
+        "url": "={{ $env.SVF_PINTEREST_API_BASE }}/media/{{ $('Register media upload').first().json.media_id }}",
+        "authentication": "genericCredentialType",
+        "genericAuthType": "httpHeaderAuth",
+        "options": {
+          "timeout": 15000
+        }
+      },
+      "id": "c3c245d1-bd2c-51e0-8c4f-f0fa5c80e458",
+      "name": "Get media status",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        1540,
+        -200
+      ],
+      "credentials": {
+        "httpHeaderAuth": {
+          "id": "svfCredPinterest",
+          "name": "SVF Pinterest Token"
+        }
+      },
+      "retryOnFail": true,
+      "maxTries": 3
+    },
+    {
+      "parameters": {
+        "jsCode": "// Поллинг статуса загрузки видео в Pinterest: максимум 30 попыток × 10 c.\nconst attempt = $runIndex + 1;\nconst status = $json.status;            // registered | processing | succeeded | failed\nif (status === 'failed') throw new Error('Pinterest media processing failed: ' + JSON.stringify($json).slice(0, 300));\nif (status !== 'succeeded' && attempt >= 30) throw new Error('Pinterest media processing timeout (5 min)');\nreturn { json: { ...$json, ready: status === 'succeeded', attempt } };",
+        "mode": "runOnceForEachItem"
+      },
+      "id": "d03131c0-55e4-5221-8d2b-5c30d9902a55",
+      "name": "Check media status",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        1760,
+        -200
+      ]
+    },
+    {
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "loose",
+            "version": 2
+          },
+          "conditions": [
+            {
+              "id": "d719973e-71b2-5992-a224-de58c0284729",
+              "leftValue": "={{ $json.ready }}",
+              "operator": {
+                "type": "boolean",
+                "operation": "true",
+                "singleValue": true
+              }
+            }
+          ],
+          "combinator": "and"
+        },
+        "options": {}
+      },
+      "id": "a7816336-d51a-5a27-891e-f6e253434134",
+      "name": "Ready?",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2.2,
+      "position": [
+        1980,
+        -200
+      ]
+    },
+    {
+      "parameters": {
+        "method": "POST",
+        "url": "={{ $env.SVF_PINTEREST_API_BASE }}/pins",
+        "authentication": "genericCredentialType",
+        "genericAuthType": "httpHeaderAuth",
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "={{ JSON.stringify({\n  board_id: $('Validate input').first().json.board_id,\n  title: $('Validate input').first().json.title,\n  description: $('Validate input').first().json.description,\n  link: $('Validate input').first().json.link,\n  media_source: {\n    source_type: 'video_id',\n    media_id: $('Register media upload').first().json.media_id,\n    cover_image_key_frame_time: 1\n  }\n}) }}",
+        "options": {
+          "timeout": 30000
+        }
+      },
+      "id": "1b47d689-f84e-5e61-8ae9-7cb1a4498933",
+      "name": "Create pin",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        2200,
+        -280
+      ],
+      "credentials": {
+        "httpHeaderAuth": {
+          "id": "svfCredPinterest",
+          "name": "SVF Pinterest Token"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "mode": "manual",
+        "assignments": {
+          "assignments": [
+            {
+              "id": "Result: api/platform",
+              "name": "platform",
+              "value": "pinterest",
+              "type": "string"
+            },
+            {
+              "id": "Result: api/status",
+              "name": "status",
+              "value": "published",
+              "type": "string"
+            },
+            {
+              "id": "Result: api/postId",
+              "name": "postId",
+              "value": "={{ $json.id }}",
+              "type": "string"
+            },
+            {
+              "id": "Result: api/postUrl",
+              "name": "postUrl",
+              "value": "=https://www.pinterest.com/pin/{{ $json.id }}/",
+              "type": "string"
+            }
+          ]
+        },
+        "options": {}
+      },
+      "id": "382ca927-8158-5268-a578-d98132e55878",
+      "name": "Result: api",
+      "type": "n8n-nodes-base.set",
+      "typeVersion": 3.4,
+      "position": [
+        2420,
+        -280
+      ]
+    },
+    {
+      "parameters": {
+        "operation": "read",
+        "fileSelector": "={{ $('When called by another workflow').first().json.videoPath }}",
+        "options": {
+          "dataPropertyName": "data"
+        }
+      },
+      "id": "0531607b-1ea1-5b72-89bb-29abb724597d",
+      "name": "Read video (manual)",
+      "type": "n8n-nodes-base.readWriteFile",
+      "typeVersion": 1,
+      "position": [
+        440,
+        40
+      ]
+    },
+    {
+      "parameters": {
+        "operation": "sendDocument",
+        "chatId": "={{ $env.SVF_TELEGRAM_ADMIN_CHAT_ID }}",
+        "binaryData": true,
+        "binaryPropertyName": "data",
+        "additionalFields": {
+          "caption": "={{ (() => { const esc = s => String(s ?? '').replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;'); const i = $('When called by another workflow').first().json; return `📤 <b>Опубликуй вручную в Pinterest</b>\\n\\n<b>Title:</b> ${esc(String(i.title ?? '').slice(0, 100))}\\n<b>Link:</b> ${esc(String(i.link ?? '').slice(0, 300))}\\n\\n${esc(String(i.description ?? '').slice(0, 450))}\\n\\nПотом: /pin #P${i.productId} &lt;ссылка на пин&gt;`; })() }}",
+          "parse_mode": "HTML",
+          "fileName": "=svf-p{{ $('When called by another workflow').first().json.productId }}.mp4"
+        }
+      },
+      "id": "dedb5b44-6d64-5200-868b-49263a3d8e2c",
+      "name": "Telegram: post manually",
+      "type": "n8n-nodes-base.telegram",
+      "typeVersion": 1.2,
+      "position": [
+        660,
+        40
+      ],
+      "credentials": {
+        "telegramApi": {
+          "id": "svfCredTelegram1",
+          "name": "SVF Telegram Bot"
+        }
+      },
+      "webhookId": "a8fc9a18-7300-56e1-887c-da5c2186a822"
+    },
+    {
+      "parameters": {
+        "mode": "manual",
+        "assignments": {
+          "assignments": [
+            {
+              "id": "Result: manual/platform",
+              "name": "platform",
+              "value": "pinterest",
+              "type": "string"
+            },
+            {
+              "id": "Result: manual/status",
+              "name": "status",
+              "value": "manual",
+              "type": "string"
+            },
+            {
+              "id": "Result: manual/postId",
+              "name": "postId",
+              "value": "",
+              "type": "string"
+            },
+            {
+              "id": "Result: manual/postUrl",
+              "name": "postUrl",
+              "value": "",
+              "type": "string"
+            }
+          ]
+        },
+        "options": {}
+      },
+      "id": "fdf65b1f-72c9-5f2a-ab44-c46912199000",
+      "name": "Result: manual",
+      "type": "n8n-nodes-base.set",
+      "typeVersion": 3.4,
+      "position": [
+        880,
+        40
+      ]
+    },
+    {
+      "parameters": {
+        "mode": "manual",
+        "assignments": {
+          "assignments": [
+            {
+              "id": "Result: dry_run/platform",
+              "name": "platform",
+              "value": "pinterest",
+              "type": "string"
+            },
+            {
+              "id": "Result: dry_run/status",
+              "name": "status",
+              "value": "dry_run",
+              "type": "string"
+            },
+            {
+              "id": "Result: dry_run/postId",
+              "name": "postId",
+              "value": "",
+              "type": "string"
+            },
+            {
+              "id": "Result: dry_run/postUrl",
+              "name": "postUrl",
+              "value": "",
+              "type": "string"
+            }
+          ]
+        },
+        "options": {}
+      },
+      "id": "73f94c1d-69b9-53a2-a2ae-27d6b09682c6",
+      "name": "Result: dry_run",
+      "type": "n8n-nodes-base.set",
+      "typeVersion": 3.4,
+      "position": [
+        440,
+        240
+      ]
+    }
+  ],
+  "connections": {
+    "When called by another workflow": {
+      "main": [
+        [
+          {
+            "node": "Publish mode",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Publish mode": {
+      "main": [
+        [
+          {
+            "node": "Validate input",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Read video (manual)",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Result: dry_run",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Validate input": {
+      "main": [
+        [
+          {
+            "node": "Register media upload",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Register media upload": {
+      "main": [
+        [
+          {
+            "node": "Read video file",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Read video file": {
+      "main": [
+        [
+          {
+            "node": "Upload to S3",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Upload to S3": {
+      "main": [
+        [
+          {
+            "node": "Wait 10s",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Wait 10s": {
+      "main": [
+        [
+          {
+            "node": "Get media status",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Get media status": {
+      "main": [
+        [
+          {
+            "node": "Check media status",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Check media status": {
+      "main": [
+        [
+          {
+            "node": "Ready?",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Ready?": {
+      "main": [
+        [
+          {
+            "node": "Create pin",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Wait 10s",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Create pin": {
+      "main": [
+        [
+          {
+            "node": "Result: api",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Read video (manual)": {
+      "main": [
+        [
+          {
+            "node": "Telegram: post manually",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Telegram: post manually": {
+      "main": [
+        [
+          {
+            "node": "Result: manual",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "settings": {
+    "executionOrder": "v1",
+    "saveManualExecutions": true,
+    "timezone": "Europe/Berlin",
+    "errorWorkflow": "svfErrorHandler1"
+  },
+  "active": false,
+  "pinData": {},
+  "tags": [],
+  "meta": {
+    "templateCredsSetupCompleted": false
+  }
+}

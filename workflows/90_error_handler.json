@@ -1,0 +1,108 @@
+{
+  "id": "svfErrorHandler1",
+  "name": "SVF 90 · Error handler",
+  "nodes": [
+    {
+      "parameters": {},
+      "id": "6a9ba608-0124-5302-892c-3cffb3b50461",
+      "name": "Error Trigger",
+      "type": "n8n-nodes-base.errorTrigger",
+      "typeVersion": 1,
+      "position": [
+        0,
+        0
+      ]
+    },
+    {
+      "parameters": {
+        "chatId": "={{ $env.SVF_TELEGRAM_ADMIN_CHAT_ID }}",
+        "text": "={{ (() => {\n  const esc = s => String(s ?? '').replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;');\n  const e = $json.execution ?? {};\n  const t = $json.trigger ?? {};\n  const msg = e.error?.message ?? t.error?.message ?? 'unknown error';\n  return `🔥 <b>${esc($json.workflow?.name)}</b>\nNode: <b>${esc(e.lastNodeExecuted ?? t.error?.node?.name ?? '—')}</b>\nError: <code>${esc(String(msg).slice(0, 800))}</code>\n${e.url ? esc(e.url) : ''}`;\n})() }}",
+        "additionalFields": {
+          "appendAttribution": false,
+          "parse_mode": "HTML",
+          "disable_web_page_preview": true
+        }
+      },
+      "id": "f5444a28-77b2-55c8-a5f1-7a0636ca93f9",
+      "name": "Telegram: alert",
+      "type": "n8n-nodes-base.telegram",
+      "typeVersion": 1.2,
+      "position": [
+        240,
+        0
+      ],
+      "credentials": {
+        "telegramApi": {
+          "id": "svfCredTelegram1",
+          "name": "SVF Telegram Bot"
+        }
+      },
+      "webhookId": "99265c64-a02f-5ea2-a570-0cd0e53fdcea"
+    },
+    {
+      "parameters": {
+        "resource": "row",
+        "operation": "insert",
+        "dataTableId": {
+          "__rl": true,
+          "mode": "name",
+          "value": "svf_events"
+        },
+        "columns": {
+          "mappingMode": "defineBelow",
+          "value": {
+            "ts": "={{ $now.toISO() }}",
+            "event": "workflow_error",
+            "product_id": "={{ Number(0) || 0 }}",
+            "workflow": "={{ $workflow.name }}",
+            "detail": "={{ String(($json.workflow?.name ?? '') + ' :: ' + ($json.execution?.lastNodeExecuted ?? '') + ' :: ' + ($json.execution?.error?.message ?? $json.trigger?.error?.message ?? '')).slice(0, 400) }}",
+            "value": "={{ Number(0) || 0 }}"
+          },
+          "matchingColumns": [],
+          "schema": [],
+          "attemptToConvertTypes": false,
+          "convertFieldsToString": false
+        },
+        "options": {}
+      },
+      "id": "3159d17c-fb09-5848-82e0-8d7ae6415d3e",
+      "name": "Log: workflow_error",
+      "type": "n8n-nodes-base.dataTable",
+      "typeVersion": 1.1,
+      "position": [
+        240,
+        180
+      ],
+      "onError": "continueRegularOutput"
+    }
+  ],
+  "connections": {
+    "Error Trigger": {
+      "main": [
+        [
+          {
+            "node": "Telegram: alert",
+            "type": "main",
+            "index": 0
+          },
+          {
+            "node": "Log: workflow_error",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "settings": {
+    "executionOrder": "v1",
+    "saveManualExecutions": true,
+    "timezone": "Europe/Berlin"
+  },
+  "active": false,
+  "pinData": {},
+  "tags": [],
+  "meta": {
+    "templateCredsSetupCompleted": false
+  }
+}

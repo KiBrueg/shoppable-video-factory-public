@@ -1,0 +1,16 @@
+{
+  "name": "shoppable-video-factory",
+  "private": true,
+  "description": "n8n content factory: AI video + product banner + affiliate link -> Pinterest, with KPI/ROI reporting",
+  "scripts": {
+    "build": "python3 tools/build_workflows.py",
+    "lint": "node tools/lint_workflows.js workflows && shellcheck -s sh scripts/*.sh tests/*.sh",
+    "test": "node --test tests/*.test.js",
+    "test:banner": "sh tests/banner.test.sh",
+    "test:e2e": "node tests/e2e/run_e2e.js",
+    "dashboard": "node tools/demo_kpi.js",
+    "validate": "npm install --no-save --ignore-scripts n8n-nodes-base@2.49.8 n8n-workflow@2.49.6 n8n-core@2.49.8 && node tools/validate_workflows.js workflows",
+    "check": "npm run build && npm run lint && npm test"
+  },
+  "engines": { "node": ">=20" }
+}

@@ -1,0 +1,603 @@
+{
+  "id": "svfPublish000001",
+  "name": "SVF 10 · Publish (platform fan-out)",
+  "nodes": [
+    {
+      "parameters": {
+        "content": "## 10 Publish\nКонтракт для всех платформ одинаковый: `{productId, videoPath, title, description, link}` → `{platform, status, postId, postUrl}`.\nСбой платформы → `publish_failed` + сообщение (повтор: прислать видео заново).\nЧтобы подключить TikTok/YouTube/Instagram: сделать sub-workflow по образцу **SVF 11 · Pinterest**, добавить правило в Switch и платформу в `SVF_PLATFORMS`.",
+        "width": 620,
+        "height": 240,
+        "color": 7
+      },
+      "id": "49e63af0-7caa-5b8f-9651-5c090a2f46b2",
+      "name": "Readme",
+      "type": "n8n-nodes-base.stickyNote",
+      "typeVersion": 1,
+      "position": [
+        -80,
+        -360
+      ]
+    },
+    {
+      "parameters": {
+        "workflowInputs": {
+          "values": [
+            {
+              "name": "productId",
+              "type": "number"
+            }
+          ]
+        }
+      },
+      "id": "44bab309-85e5-5918-a232-ac76983066a1",
+      "name": "When called by another workflow",
+      "type": "n8n-nodes-base.executeWorkflowTrigger",
+      "typeVersion": 1.1,
+      "position": [
+        0,
+        0
+      ]
+    },
+    {
+      "parameters": {
+        "resource": "row",
+        "operation": "get",
+        "dataTableId": {
+          "__rl": true,
+          "mode": "name",
+          "value": "svf_products"
+        },
+        "matchType": "allConditions",
+        "filters": {
+          "conditions": [
+            {
+              "keyName": "id",
+              "condition": "eq",
+              "keyValue": "={{ $json.productId }}"
+            }
+          ]
+        },
+        "limit": 1,
+        "orderBy": true,
+        "orderByColumn": "createdAt",
+        "orderByDirection": "ASC"
+      },
+      "id": "f264a368-759a-5ab6-afbf-2f568b5e6793",
+      "name": "Get product",
+      "type": "n8n-nodes-base.dataTable",
+      "typeVersion": 1.1,
+      "position": [
+        220,
+        0
+      ],
+      "alwaysOutputData": true
+    },
+    {
+      "parameters": {
+        "jsCode": "// Одна запись → по элементу на каждую платформу.\n// Включённые платформы задаются в SVF_PLATFORMS (через запятую), остальные идут в заглушку.\nconst ALL = ['pinterest', 'tiktok', 'youtube', 'instagram'];\nconst IMPLEMENTED = ['pinterest'];\nconst enabled = String($env.SVF_PLATFORMS || 'pinterest').split(',').map(s => s.trim().toLowerCase()).filter(Boolean);\nconst row = $input.first()?.json ?? {};\nif (!row.id) throw new Error(`Product #${$('When called by another workflow').first().json.productId} not found`);\nif (row.status !== 'awaiting_approval') {\n  throw new Error(`#P${row.id}: status is \"${row.status}\", expected awaiting_approval (double publish guard)`);\n}\nif (!enabled.some(p => IMPLEMENTED.includes(p))) {\n  throw new Error(`SVF_PLATFORMS=\"${enabled.join(',')}\" has no implemented platform (${IMPLEMENTED.join(', ')})`);\n}\nreturn ALL.map(platform => ({ json: {\n  platform,\n  enabled: enabled.includes(platform),\n  productId: row.id,\n  videoPath: row.video_path,\n  title: row.pin_title,\n  description: row.pin_description,\n  link: row.short_url,\n}}));"
+      },
+      "id": "14b1a71b-01b2-5c6c-b03f-a0038a431310",
+      "name": "Fan-out platforms",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        440,
+        0
+      ]
+    },
+    {
+      "parameters": {
+        "rules": {
+          "values": [
+            {
+              "conditions": {
+                "options": {
+                  "caseSensitive": true,
+                  "leftValue": "",
+                  "typeValidation": "loose",
+                  "version": 2
+                },
+                "conditions": [
+                  {
+                    "id": "7eb5a0e1-0d66-55d2-8884-b909c311ad99",
+                    "leftValue": "={{ $json.platform }}",
+                    "operator": {
+                      "type": "string",
+                      "operation": "equals"
+                    },
+                    "rightValue": "pinterest"
+                  },
+                  {
+                    "id": "cca6fe86-57ff-5e31-bc39-49f9de345bf4",
+                    "leftValue": "={{ $json.enabled }}",
+                    "operator": {
+                      "type": "boolean",
+                      "operation": "true",
+                      "singleValue": true
+                    }
+                  }
+                ],
+                "combinator": "and"
+              },
+              "renameOutput": true,
+              "outputKey": "pinterest"
+            }
+          ]
+        },
+        "options": {
+          "fallbackOutput": "extra",
+          "renameFallbackOutput": "stub (not enabled yet)"
+        }
+      },
+      "id": "b83dd980-8dc8-5d38-a84f-21e6f3de5bca",
+      "name": "Route by platform",
+      "type": "n8n-nodes-base.switch",
+      "typeVersion": 3.2,
+      "position": [
+        660,
+        0
+      ]
+    },
+    {
+      "parameters": {
+        "workflowId": {
+          "__rl": true,
+          "mode": "id",
+          "value": "svfPubPinterest1"
+        },
+        "workflowInputs": {
+          "mappingMode": "defineBelow",
+          "value": {
+            "productId": "={{ $json.productId }}",
+            "videoPath": "={{ $json.videoPath }}",
+            "title": "={{ $json.title }}",
+            "description": "={{ $json.description }}",
+            "link": "={{ $json.link }}"
+          },
+          "matchingColumns": [],
+          "schema": [
+            {
+              "id": "productId",
+              "displayName": "productId",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "canBeUsedToMatch": true,
+              "type": "number",
+              "removed": false
+            },
+            {
+              "id": "videoPath",
+              "displayName": "videoPath",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "canBeUsedToMatch": true,
+              "type": "string",
+              "removed": false
+            },
+            {
+              "id": "title",
+              "displayName": "title",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "canBeUsedToMatch": true,
+              "type": "string",
+              "removed": false
+            },
+            {
+              "id": "description",
+              "displayName": "description",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "canBeUsedToMatch": true,
+              "type": "string",
+              "removed": false
+            },
+            {
+              "id": "link",
+              "displayName": "link",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "canBeUsedToMatch": true,
+              "type": "string",
+              "removed": false
+            }
+          ],
+          "attemptToConvertTypes": false,
+          "convertFieldsToString": true
+        },
+        "options": {
+          "waitForSubWorkflow": true
+        }
+      },
+      "id": "c4b821b6-37f4-5468-a9d1-cd1be5c2d1ff",
+      "name": "Pinterest (SVF 11)",
+      "type": "n8n-nodes-base.executeWorkflow",
+      "typeVersion": 1.2,
+      "position": [
+        900,
+        -100
+      ],
+      "onError": "continueErrorOutput"
+    },
+    {
+      "parameters": {
+        "workflowId": {
+          "__rl": true,
+          "mode": "id",
+          "value": "svfPubStub000001"
+        },
+        "workflowInputs": {
+          "mappingMode": "defineBelow",
+          "value": {
+            "platform": "={{ $json.platform }}",
+            "productId": "={{ $json.productId }}"
+          },
+          "matchingColumns": [],
+          "schema": [
+            {
+              "id": "platform",
+              "displayName": "platform",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "canBeUsedToMatch": true,
+              "type": "string",
+              "removed": false
+            },
+            {
+              "id": "productId",
+              "displayName": "productId",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "canBeUsedToMatch": true,
+              "type": "number",
+              "removed": false
+            }
+          ],
+          "attemptToConvertTypes": false,
+          "convertFieldsToString": true
+        },
+        "options": {
+          "waitForSubWorkflow": true
+        }
+      },
+      "id": "0d9bfcbe-628d-5ddd-a510-07168cc8119e",
+      "name": "Stub (SVF 19)",
+      "type": "n8n-nodes-base.executeWorkflow",
+      "typeVersion": 1.2,
+      "position": [
+        900,
+        160
+      ]
+    },
+    {
+      "parameters": {
+        "resource": "row",
+        "operation": "update",
+        "dataTableId": {
+          "__rl": true,
+          "mode": "name",
+          "value": "svf_products"
+        },
+        "matchType": "allConditions",
+        "filters": {
+          "conditions": [
+            {
+              "keyName": "id",
+              "condition": "eq",
+              "keyValue": "={{ $('Get product').first().json.id }}"
+            }
+          ]
+        },
+        "columns": {
+          "mappingMode": "defineBelow",
+          "value": {
+            "status": "={{ $json.status === 'published' ? 'published' : 'published_' + $json.status }}",
+            "pin_id": "={{ $json.postId || '' }}",
+            "published_at": "={{ $now.toISO() }}",
+            "error": ""
+          },
+          "matchingColumns": [],
+          "schema": [],
+          "attemptToConvertTypes": false,
+          "convertFieldsToString": false
+        },
+        "options": {}
+      },
+      "id": "23198223-2b10-5fcb-9ac9-ddca62cb8809",
+      "name": "Status=published",
+      "type": "n8n-nodes-base.dataTable",
+      "typeVersion": 1.1,
+      "position": [
+        1140,
+        -200
+      ]
+    },
+    {
+      "parameters": {
+        "resource": "row",
+        "operation": "insert",
+        "dataTableId": {
+          "__rl": true,
+          "mode": "name",
+          "value": "svf_events"
+        },
+        "columns": {
+          "mappingMode": "defineBelow",
+          "value": {
+            "ts": "={{ $now.toISO() }}",
+            "event": "published",
+            "product_id": "={{ Number($('Get product').first().json.id) || 0 }}",
+            "workflow": "={{ $workflow.name }}",
+            "detail": "={{ 'pinterest:' + $('Pinterest (SVF 11)').first().json.status }}",
+            "value": "={{ Number(0) || 0 }}"
+          },
+          "matchingColumns": [],
+          "schema": [],
+          "attemptToConvertTypes": false,
+          "convertFieldsToString": false
+        },
+        "options": {}
+      },
+      "id": "0095ecef-47f3-5692-8109-d65c78517880",
+      "name": "Log: published",
+      "type": "n8n-nodes-base.dataTable",
+      "typeVersion": 1.1,
+      "position": [
+        1360,
+        -340
+      ],
+      "onError": "continueRegularOutput"
+    },
+    {
+      "parameters": {
+        "chatId": "={{ $env.SVF_TELEGRAM_ADMIN_CHAT_ID }}",
+        "text": "=📌 #P{{ $('Get product').first().json.id }} → Pinterest: <b>{{ $('Pinterest (SVF 11)').first().json.status }}</b> {{ $('Pinterest (SVF 11)').first().json.postUrl || '' }}",
+        "additionalFields": {
+          "appendAttribution": false,
+          "parse_mode": "HTML",
+          "disable_web_page_preview": true
+        }
+      },
+      "id": "02089b5a-63b2-57c0-a2ae-6f03f8348241",
+      "name": "Telegram: published",
+      "type": "n8n-nodes-base.telegram",
+      "typeVersion": 1.2,
+      "position": [
+        1360,
+        -200
+      ],
+      "credentials": {
+        "telegramApi": {
+          "id": "svfCredTelegram1",
+          "name": "SVF Telegram Bot"
+        }
+      },
+      "webhookId": "f733bd89-6e46-5210-b13e-b3d1ddebb432"
+    },
+    {
+      "parameters": {
+        "resource": "row",
+        "operation": "update",
+        "dataTableId": {
+          "__rl": true,
+          "mode": "name",
+          "value": "svf_products"
+        },
+        "matchType": "allConditions",
+        "filters": {
+          "conditions": [
+            {
+              "keyName": "id",
+              "condition": "eq",
+              "keyValue": "={{ $('Get product').first().json.id }}"
+            }
+          ]
+        },
+        "columns": {
+          "mappingMode": "defineBelow",
+          "value": {
+            "status": "publish_failed",
+            "error": "={{ (() => { const e = $json.error; return String(typeof e === 'string' ? e : (e?.message || e?.description || JSON.stringify(e ?? 'unknown error'))).slice(0, 500); })() }}"
+          },
+          "matchingColumns": [],
+          "schema": [],
+          "attemptToConvertTypes": false,
+          "convertFieldsToString": false
+        },
+        "options": {}
+      },
+      "id": "80140800-2e1c-5317-b0b8-940687247caa",
+      "name": "Status=publish_failed",
+      "type": "n8n-nodes-base.dataTable",
+      "typeVersion": 1.1,
+      "position": [
+        1140,
+        20
+      ]
+    },
+    {
+      "parameters": {
+        "resource": "row",
+        "operation": "insert",
+        "dataTableId": {
+          "__rl": true,
+          "mode": "name",
+          "value": "svf_events"
+        },
+        "columns": {
+          "mappingMode": "defineBelow",
+          "value": {
+            "ts": "={{ $now.toISO() }}",
+            "event": "publish_failed",
+            "product_id": "={{ Number($('Get product').first().json.id) || 0 }}",
+            "workflow": "={{ $workflow.name }}",
+            "detail": "={{ String($('Status=publish_failed').first().json.error ?? '').slice(0, 300) }}",
+            "value": "={{ Number(0) || 0 }}"
+          },
+          "matchingColumns": [],
+          "schema": [],
+          "attemptToConvertTypes": false,
+          "convertFieldsToString": false
+        },
+        "options": {}
+      },
+      "id": "26925f4b-4a22-5974-a28f-0d647b0ec839",
+      "name": "Log: publish_failed",
+      "type": "n8n-nodes-base.dataTable",
+      "typeVersion": 1.1,
+      "position": [
+        1360,
+        140
+      ],
+      "onError": "continueRegularOutput"
+    },
+    {
+      "parameters": {
+        "chatId": "={{ $env.SVF_TELEGRAM_ADMIN_CHAT_ID }}",
+        "text": "=❌ #P{{ $('Get product').first().json.id }}: публикация не удалась.\n<code>{{ String($('Status=publish_failed').first().json.error ?? '').slice(0, 400).replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;') }}</code>\nПроверь токен/доску и пришли видео заново.",
+        "additionalFields": {
+          "appendAttribution": false,
+          "parse_mode": "HTML",
+          "disable_web_page_preview": true
+        }
+      },
+      "id": "0bcdd4d2-c8f4-514e-a821-86f35f9b0ce1",
+      "name": "Telegram: publish failed",
+      "type": "n8n-nodes-base.telegram",
+      "typeVersion": 1.2,
+      "position": [
+        1360,
+        20
+      ],
+      "credentials": {
+        "telegramApi": {
+          "id": "svfCredTelegram1",
+          "name": "SVF Telegram Bot"
+        }
+      },
+      "webhookId": "538dedf1-f9bb-5485-b99d-fc4a2383c730"
+    }
+  ],
+  "connections": {
+    "When called by another workflow": {
+      "main": [
+        [
+          {
+            "node": "Get product",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Get product": {
+      "main": [
+        [
+          {
+            "node": "Fan-out platforms",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Fan-out platforms": {
+      "main": [
+        [
+          {
+            "node": "Route by platform",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Route by platform": {
+      "main": [
+        [
+          {
+            "node": "Pinterest (SVF 11)",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Stub (SVF 19)",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Pinterest (SVF 11)": {
+      "main": [
+        [
+          {
+            "node": "Status=published",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Status=publish_failed",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Status=published": {
+      "main": [
+        [
+          {
+            "node": "Log: published",
+            "type": "main",
+            "index": 0
+          },
+          {
+            "node": "Telegram: published",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Status=publish_failed": {
+      "main": [
+        [
+          {
+            "node": "Log: publish_failed",
+            "type": "main",
+            "index": 0
+          },
+          {
+            "node": "Telegram: publish failed",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "settings": {
+    "executionOrder": "v1",
+    "saveManualExecutions": true,
+    "timezone": "Europe/Berlin",
+    "errorWorkflow": "svfErrorHandler1"
+  },
+  "active": false,
+  "pinData": {},
+  "tags": [],
+  "meta": {
+    "templateCredsSetupCompleted": false
+  }
+}

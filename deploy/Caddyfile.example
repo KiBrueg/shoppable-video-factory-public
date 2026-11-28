@@ -1,0 +1,31 @@
+# Caddy (автоматический HTTPS Let's Encrypt). Скопировать в /etc/caddy/Caddyfile,
+# заменить домены, порты = SVF_N8N_PORT / SVF_SHLINK_PORT из .env.
+# Проверка: caddy validate --config /etc/caddy/Caddyfile && sudo systemctl reload caddy
+
+(security_headers) {
+	header {
+		Strict-Transport-Security "max-age=31536000; includeSubDomains"
+		X-Content-Type-Options "nosniff"
+		Referrer-Policy "strict-origin-when-cross-origin"
+		-Server
+	}
+}
+
+# n8n: UI + webhooks (Telegram Trigger требует HTTPS)
+svf.example.com {
+	import security_headers
+	encode zstd gzip
+	reverse_proxy 127.0.0.1:5678 {
+		# n8n стоит за одним прокси → N8N_PROXY_HOPS=1 в docker-compose.yml
+		header_up X-Forwarded-Proto {scheme}
+	}
+}
+
+# Shlink: наружу ТОЛЬКО редиректы коротких ссылок. REST API (/rest/*) закрыт —
+# n8n ходит в него внутри docker-сети (http://shlink:8080).
+go.example.com {
+	import security_headers
+	@api path /rest/*
+	respond @api 404
+	reverse_proxy 127.0.0.1:8080
+}

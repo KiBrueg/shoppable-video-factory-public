@@ -1,0 +1,386 @@
+<!doctype html>
+<html lang="ru">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>SVF KPI-дашборд</title>
+<meta name="description" content="Shoppable Video Factory: воронка, охват, затраты, ROI и A/B типажей. По умолчанию — синтетические демо-данные; можно загрузить реальный отчёт из media/reports/.">
+<!--
+  Статический дашборд без сборки и сервера: открывается двойным кликом (file://).
+  Данные: demo-data.js (генерирует `node tools/demo_kpi.js` из production-кода SVF 22)
+  или JSON-отчёт SVF 22 из media/reports/kpi-YYYY-MM-DD.json через кнопку «Открыть отчёт».
+  Безопасность: отчёт читается локально (FileReader), никуда не отправляется; все строки
+  выводятся через textContent — HTML из файла не исполняется.
+-->
+<style>
+:root {
+  color-scheme: light;
+  --bg: #f6f6f4;
+  --surface-1: #ffffff;
+  --border: #e4e4e0;
+  --grid: #ececea;
+  --text-primary: #191919;
+  --text-secondary: #666666;
+  --series-1: #257de0;   /* blue  — основная серия / показы / выручка */
+  --series-2: #f47230;   /* orange — клики / затраты */
+  --series-3: #00b894;   /* aqua  — 3-й типаж */
+  --good: #0a7a1f;
+  --critical: #c62828;
+  --badge-bg: #fff3d6;
+  --badge-text: #7a4b00;
+}
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme="light"]) {
+    color-scheme: dark;
+    --bg: #111111;
+    --surface-1: #191919;
+    --border: #2c2c2c;
+    --grid: #262626;
+    --text-primary: #efefef;
+    --text-secondary: #9c9c9c;
+    --series-1: #338ced;
+    --series-2: #e76624;
+    --series-3: #00a888;
+    --good: #3cc35a;
+    --critical: #ff6b6b;
+    --badge-bg: #3a2c0c;
+    --badge-text: #ffcf70;
+  }
+}
+:root[data-theme="dark"] {
+  color-scheme: dark;
+  --bg: #111111;
+  --surface-1: #191919;
+  --border: #2c2c2c;
+  --grid: #262626;
+  --text-primary: #efefef;
+  --text-secondary: #9c9c9c;
+  --series-1: #338ced;
+  --series-2: #e76624;
+  --series-3: #00a888;
+  --good: #3cc35a;
+  --critical: #ff6b6b;
+  --badge-bg: #3a2c0c;
+  --badge-text: #ffcf70;
+}
+* { box-sizing: border-box; }
+body {
+  margin: 0; background: var(--bg); color: var(--text-primary);
+  font: 14px/1.45 system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+}
+.wrap { max-width: 1200px; margin: 0 auto; padding: 24px 16px 48px; }
+header { display: flex; flex-wrap: wrap; gap: 12px 24px; align-items: flex-end; justify-content: space-between; margin-bottom: 20px; }
+h1 { font-size: 22px; margin: 0 0 4px; letter-spacing: -0.01em; }
+.sub { color: var(--text-secondary); margin: 0; }
+.badge { display: inline-block; background: var(--badge-bg); color: var(--badge-text); border-radius: 999px; padding: 2px 10px; font-size: 12px; font-weight: 600; margin-left: 6px; vertical-align: 2px; }
+.controls { display: flex; gap: 8px; flex-wrap: wrap; }
+button, .file { font: inherit; font-size: 13px; padding: 7px 12px; border-radius: 8px; border: 1px solid var(--border); background: var(--surface-1); color: var(--text-primary); cursor: pointer; }
+button:hover, .file:hover { border-color: var(--text-secondary); }
+.file input { display: none; }
+.grid { display: grid; gap: 16px; grid-template-columns: repeat(12, 1fr); }
+.card { background: var(--surface-1); border: 1px solid var(--border); border-radius: 12px; padding: 16px; min-width: 0; }
+.card h2 { font-size: 14px; margin: 0 0 2px; font-weight: 600; }
+.card .hint { color: var(--text-secondary); font-size: 12px; margin: 0 0 12px; }
+.span-12 { grid-column: span 12; } .span-8 { grid-column: span 8; } .span-6 { grid-column: span 6; } .span-4 { grid-column: span 4; }
+@media (max-width: 900px) { .span-8, .span-6, .span-4 { grid-column: span 12; } }
+.tiles { display: grid; grid-template-columns: repeat(4, 1fr); gap: 16px; }
+@media (max-width: 900px) { .tiles { grid-template-columns: repeat(2, 1fr); } }
+.tile { background: var(--surface-1); border: 1px solid var(--border); border-radius: 12px; padding: 14px 16px; }
+.tile .k { color: var(--text-secondary); font-size: 12px; }
+.tile .v { font-size: 26px; font-weight: 650; letter-spacing: -0.02em; margin-top: 2px; font-variant-numeric: tabular-nums; }
+.tile .d { font-size: 12px; color: var(--text-secondary); margin-top: 2px; }
+.pos { color: var(--good); } .neg { color: var(--critical); }
+.chart { position: relative; height: 260px; }
+.chart.sm { height: 200px; }
+table { width: 100%; border-collapse: collapse; font-variant-numeric: tabular-nums; font-size: 13px; }
+th, td { text-align: right; padding: 7px 8px; border-bottom: 1px solid var(--border); white-space: nowrap; }
+th:first-child, td:first-child { text-align: left; }
+th { color: var(--text-secondary); font-weight: 500; }
+.scroll { overflow-x: auto; }
+.list { margin: 0; padding: 0; list-style: none; }
+.list li { display: flex; justify-content: space-between; gap: 12px; padding: 6px 0; border-bottom: 1px solid var(--border); }
+.list li span:last-child { font-variant-numeric: tabular-nums; font-weight: 600; }
+.note { color: var(--text-secondary); font-size: 12px; margin-top: 16px; }
+.err { color: var(--critical); font-size: 13px; }
+.hidden { display: none !important; }
+code { font-family: ui-monospace, SFMono-Regular, Menlo, monospace; font-size: 12px; }
+</style>
+</head>
+<body>
+<div class="wrap">
+  <header>
+    <div>
+      <h1>Shoppable Video Factory — KPI <span id="badge" class="badge">демо-данные</span></h1>
+      <p class="sub" id="period">—</p>
+    </div>
+    <div class="controls">
+      <label class="file" title="JSON из media/reports/ (SVF 22)">Открыть отчёт…<input id="file" type="file" accept="application/json,.json"></label>
+      <button id="demo" class="hidden" type="button">Вернуть демо</button>
+      <button id="theme" type="button" aria-label="Переключить тему">Тема</button>
+    </div>
+  </header>
+  <p id="error" class="err hidden" role="alert"></p>
+
+  <section class="tiles" id="tiles" aria-label="Ключевые показатели"></section>
+
+  <div class="grid" style="margin-top:16px">
+    <div class="card span-6">
+      <h2>Показы в день</h2>
+      <p class="hint">Прирост по ежедневным снимкам SVF 20</p>
+      <div class="chart"><canvas id="cImpr" aria-label="Показы в день"></canvas></div>
+    </div>
+    <div class="card span-6">
+      <h2>Клики в день</h2>
+      <p class="hint">Исходящие клики по ссылке пина</p>
+      <div class="chart"><canvas id="cClicks" aria-label="Клики в день"></canvas></div>
+    </div>
+
+    <div class="card span-8 weekly">
+      <h2>Затраты и выручка по неделям</h2>
+      <p class="hint">Затраты = LLM + доля VPS + сервисы + ручной труд (8 мин/ролик × ставка)</p>
+      <div class="chart"><canvas id="cEcon" aria-label="Затраты и выручка по неделям"></canvas></div>
+    </div>
+    <div class="card span-4 weekly">
+      <h2>ROI по неделям</h2>
+      <p class="hint">(выручка − затраты) / затраты</p>
+      <div class="chart"><canvas id="cRoi" aria-label="ROI по неделям"></canvas></div>
+    </div>
+
+    <div class="card span-6">
+      <h2>Воронка производства</h2>
+      <p class="hint" id="funnelHint">Товары за период по событиям svf_events</p>
+      <div class="chart sm"><canvas id="cFunnel" aria-label="Воронка"></canvas></div>
+    </div>
+    <div class="card span-6">
+      <h2>A/B типажей: CTR</h2>
+      <p class="hint" id="abHint">—</p>
+      <div class="chart sm"><canvas id="cAb" aria-label="CTR по типажам"></canvas></div>
+    </div>
+
+    <div class="card span-4">
+      <h2>Структура затрат</h2>
+      <p class="hint" id="costHint">—</p>
+      <ul class="list" id="costList"></ul>
+    </div>
+    <div class="card span-4">
+      <h2>Качество конвейера</h2>
+      <p class="hint">Доли успешных шагов</p>
+      <ul class="list" id="qualityList"></ul>
+    </div>
+    <div class="card span-4">
+      <h2>Эффект автоматизации</h2>
+      <p class="hint" id="autoHint">—</p>
+      <ul class="list" id="autoList"></ul>
+    </div>
+
+    <div class="card span-12 weekly">
+      <h2>Недельная таблица</h2>
+      <p class="hint">Те же данные, что на графиках</p>
+      <div class="scroll"><table id="weekTable"></table></div>
+    </div>
+  </div>
+
+  <p class="note" id="note"></p>
+  <p class="note">Формулы — <code>docs/METRICS.md</code>. Демо-данные пересобираются командой <code>node tools/demo_kpi.js</code> через ту же Code-ноду «Compute KPIs», что работает в n8n.</p>
+</div>
+
+<script src="https://cdnjs.cloudflare.com/ajax/libs/Chart.js/4.4.1/chart.umd.min.js"></script>
+<script src="demo-data.js"></script>
+<script>
+'use strict';
+(function () {
+  const $ = id => document.getElementById(id);
+  const charts = [];
+  let current = null;           // { total, weeks, synthetic, note }
+
+  // ---------- форматирование ----------
+  const nf0 = new Intl.NumberFormat('ru-RU', { maximumFractionDigits: 0 });
+  const num = v => (Number.isFinite(Number(v)) ? Number(v) : null);
+  const fmtInt = v => (num(v) === null ? '—' : nf0.format(num(v)));
+  const fmtPct = (v, d = 1) => (num(v) === null ? '—' : (num(v) * 100).toFixed(d).replace('.', ',') + ' %');
+  const fmtMoney = (v, cur = 'EUR') => (num(v) === null ? '—' :
+    new Intl.NumberFormat('ru-RU', { style: 'currency', currency: cur, maximumFractionDigits: 2 }).format(num(v)));
+  const css = name => getComputedStyle(document.documentElement).getPropertyValue(name).trim();
+
+  function el(tag, text, cls) { const e = document.createElement(tag); if (text !== undefined) e.textContent = text; if (cls) e.className = cls; return e; }
+  function fillList(id, rows) {
+    const ul = $(id); ul.replaceChildren();
+    for (const [k, v] of rows) { const li = el('li'); li.append(el('span', k), el('span', v)); ul.append(li); }
+  }
+
+  // ---------- проверка входного отчёта ----------
+  function normalize(raw) {
+    const r = raw && raw.report ? raw.report : raw;   // файл SVF 22: {report,...} или сам report
+    const need = ['funnel', 'reach', 'cost', 'unit'];
+    if (!r || typeof r !== 'object' || need.some(k => typeof r[k] !== 'object' || r[k] === null))
+      throw new Error('Это не отчёт SVF 22: нет полей ' + need.join(', '));
+    return { total: r, weeks: [], synthetic: false, note: 'Реальный отчёт SVF 22 (загружен локально, никуда не отправляется).' };
+  }
+
+  // ---------- графики ----------
+  function baseOpts(extra = {}) {
+    const text = css('--text-secondary'), grid = css('--grid');
+    return Object.assign({
+      responsive: true, maintainAspectRatio: false, animation: false,
+      interaction: { mode: 'index', intersect: false },
+      plugins: {
+        legend: { labels: { color: css('--text-primary'), boxWidth: 10, boxHeight: 10, usePointStyle: true } },
+        tooltip: { padding: 10, cornerRadius: 8 },
+      },
+      scales: {
+        x: { ticks: { color: text, maxRotation: 0, autoSkipPadding: 12 }, grid: { display: false }, border: { color: grid } },
+        y: { ticks: { color: text }, grid: { color: grid }, border: { display: false }, beginAtZero: true },
+      },
+    }, extra);
+  }
+  function make(id, cfg) { const c = new Chart($(id), cfg); charts.push(c); return c; }
+
+  function dailyDeltas(series, key) {
+    const out = [];
+    for (let i = 1; i < series.length; i++) out.push(Math.max(0, (series[i][key] || 0) - (series[i - 1][key] || 0)));
+    return out;
+  }
+
+  function render() {
+    charts.splice(0).forEach(c => c.destroy());
+    const D = current, T = D.total, cur = (T.cost && T.cost.currency) || 'EUR';
+    const s1 = css('--series-1'), s2 = css('--series-2'), s3 = css('--series-3'), surf = css('--surface-1');
+    const money = v => fmtMoney(v, cur);
+
+    $('badge').classList.toggle('hidden', !D.synthetic);
+    $('demo').classList.toggle('hidden', !!D.synthetic || !window.SVF_DASHBOARD);
+    document.querySelectorAll('.weekly').forEach(e => e.classList.toggle('hidden', !D.weeks.length));
+    const series = Array.isArray(T.series) ? T.series : [];
+    const from = series[1] ? series[1].date : '', to = series.length ? series[series.length - 1].date : '';
+    $('period').textContent = `Период: ${T.period_days ?? '—'} дн.${from ? ` (${from} — ${to})` : ''} · отчёт ${String(T.generated_at || '').slice(0, 10)}`;
+    $('note').textContent = D.note || '';
+
+    // --- плитки ---
+    const roi = num(T.unit.roi);
+    const tiles = [
+      ['Показы', fmtInt(T.reach.impressions), `${fmtInt(T.reach.video_views)} просмотров видео`],
+      ['Клики по ссылке', fmtInt(T.reach.clicks), `CTR ${fmtPct(T.reach.ctr, 2)}`],
+      ['Опубликовано пинов', fmtInt(T.funnel.published), `из ${fmtInt(T.funnel.scripted)} сценариев`],
+      ['Медианный цикл', T.quality && num(T.quality.cycle_time_median_h) !== null ? `${String(T.quality.cycle_time_median_h).replace('.', ',')} ч` : '—', 'сценарий → публикация'],
+      ['Выручка', money(T.unit.revenue), `EPC ${money(T.unit.epc)}`],
+      ['Затраты', money(T.cost.total), `${money(T.unit.cost_per_video)} за ролик`],
+      ['ROI', fmtPct(roi, 0), `ROAS ${T.unit.roas ?? '—'} · прибыль ${money(T.unit.profit)}`, roi === null ? '' : roi >= 0 ? 'pos' : 'neg'],
+      ['CPM / CPC', `${money(T.unit.cpm)} / ${money(T.unit.cpc)}`, 'за 1000 показов / за клик'],
+    ];
+    const tl = $('tiles'); tl.replaceChildren();
+    for (const [k, v, d, cls] of tiles) { const t = el('div', undefined, 'tile'); t.append(el('div', k, 'k'), el('div', v, 'v' + (cls ? ' ' + cls : '')), el('div', d, 'd')); tl.append(t); }
+
+    // --- динамика по дням (две отдельные оси — два графика, без dual-axis) ---
+    const labels = series.slice(1).map(s => String(s.date).slice(5));
+    const line = (label, data, color) => ({ label, data, borderColor: color, backgroundColor: color, borderWidth: 2,
+      pointRadius: 0, pointHoverRadius: 4, pointHoverBorderColor: surf, pointHoverBorderWidth: 2, tension: 0.25 });
+    const noLegend = baseOpts(); noLegend.plugins.legend = { display: false };
+    make('cImpr', { type: 'line', data: { labels, datasets: [line('Показы', dailyDeltas(series, 'impressions'), s1)] }, options: noLegend });
+    const noLegend2 = baseOpts(); noLegend2.plugins.legend = { display: false };
+    make('cClicks', { type: 'line', data: { labels, datasets: [line('Клики', dailyDeltas(series, 'clicks'), s2)] }, options: noLegend2 });
+
+    // --- недели ---
+    if (D.weeks.length) {
+      const wl = D.weeks.map(w => w.label);
+      const bar = (label, data, color) => ({ label, data, backgroundColor: color, borderRadius: 4, borderSkipped: 'bottom', borderColor: surf, borderWidth: 0, maxBarThickness: 36 });
+      const eo = baseOpts();
+      eo.scales.y.ticks.callback = v => money(v);
+      eo.plugins.tooltip.callbacks = { label: c => `${c.dataset.label}: ${money(c.parsed.y)}` };
+      make('cEcon', { type: 'bar', data: { labels: wl, datasets: [bar('Затраты', D.weeks.map(w => w.cost.total), s2), bar('Выручка', D.weeks.map(w => w.unit.revenue), s1)] }, options: eo });
+      const ro = baseOpts(); ro.plugins.legend = { display: false };
+      ro.scales.y.ticks.callback = v => Math.round(v * 100) + ' %';
+      ro.plugins.tooltip.callbacks = { label: c => `ROI ${fmtPct(c.parsed.y, 1)}` };
+      make('cRoi', { type: 'bar', data: { labels: wl.map(l => l.replace('Неделя ', 'Нед. ')), datasets: [bar('ROI', D.weeks.map(w => w.unit.roi), s1)] }, options: ro });
+
+      const tbl = $('weekTable'); tbl.replaceChildren();
+      const head = ['Неделя', 'Сценарии', 'Ролики', 'Опубл.', 'Показы', 'Клики', 'CTR', 'Затраты', 'Выручка', 'Прибыль', 'ROI', 'Ошибки'];
+      const thead = el('thead'), trh = el('tr'); head.forEach(h => trh.append(el('th', h))); thead.append(trh);
+      const tbody = el('tbody');
+      for (const w of D.weeks) {
+        const tr = el('tr');
+        [`${w.label} (${String(w.from).slice(5)}–${String(w.to).slice(5)})`, fmtInt(w.funnel.scripted), fmtInt(w.funnel.rendered), fmtInt(w.funnel.published),
+          fmtInt(w.reach.impressions), fmtInt(w.reach.clicks), fmtPct(w.reach.ctr, 2), money(w.cost.total), money(w.unit.revenue),
+          money(w.unit.profit), fmtPct(w.unit.roi, 0),
+          fmtInt((w.funnel.script_failed || 0) + (w.funnel.render_failed || 0) + (w.funnel.publish_failed || 0) + (w.funnel.workflow_errors || 0))]
+          .forEach((v, i) => { const td = el('td', v); if (i === 10) td.className = num(w.unit.roi) >= 0 ? 'pos' : 'neg'; tr.append(td); });
+        tbody.append(tr);
+      }
+      tbl.append(thead, tbody);
+    }
+
+    // --- воронка (одна серия, один цвет; подписи значений в тултипе и на оси) ---
+    const F = T.funnel;
+    const steps = [['Сценарий', F.scripted], ['Ролик', F.rendered], ['Одобрено', F.approved], ['Опубликовано', F.published]];
+    $('funnelHint').textContent = `Отклонено ${fmtInt(F.rejected)} · сбоев: LLM ${fmtInt(F.script_failed)}, рендер ${fmtInt(F.render_failed)}, публикация ${fmtInt(F.publish_failed)}`;
+    const fo = baseOpts({ indexAxis: 'y' }); fo.plugins.legend = { display: false };
+    fo.scales = { x: { ticks: { color: css('--text-secondary') }, grid: { color: css('--grid') }, border: { display: false }, beginAtZero: true },
+      y: { ticks: { color: css('--text-primary') }, grid: { display: false }, border: { color: css('--grid') } } };
+    make('cFunnel', { type: 'bar', data: { labels: steps.map(s => `${s[0]} · ${fmtInt(s[1])}`), datasets: [{ label: 'Товаров', data: steps.map(s => s[1]), backgroundColor: s1, borderRadius: 4, borderSkipped: 'left', maxBarThickness: 28 }] }, options: fo });
+
+    // --- A/B типажей: цвет закреплён за типажем (порядок слотов фиксирован) ---
+    const ab = (T.ab && Array.isArray(T.ab.personas)) ? T.ab.personas.slice(0, 3) : [];
+    const palette = [s1, s2, s3];
+    const t = T.ab && T.ab.test;
+    $('abHint').textContent = t ? `Лидер ${t.leader}: +${Math.round(t.lift * 100)} % к ${t.runner_up}, z = ${t.z}, p ${t.p_value < 0.001 ? '< 0,001' : '= ' + t.p_value} — ${t.significant ? 'значимо' : 'пока не значимо'}` : 'Недостаточно данных для теста';
+    const ao = baseOpts({ indexAxis: 'y' }); ao.plugins.legend = { display: false };
+    ao.scales = { x: { ticks: { color: css('--text-secondary'), callback: v => (v * 100).toFixed(1) + ' %' }, grid: { color: css('--grid') }, border: { display: false }, beginAtZero: true },
+      y: { ticks: { color: css('--text-primary') }, grid: { display: false }, border: { color: css('--grid') } } };
+    ao.plugins.tooltip.callbacks = { label: c => { const p = ab[c.dataIndex]; return `CTR ${fmtPct(p.ctr, 2)} · ${fmtInt(p.clicks)} кликов / ${fmtInt(p.impressions)} показов · ${p.pins} пин.`; } };
+    make('cAb', { type: 'bar', data: { labels: ab.map(p => `${p.name} · ${fmtPct(p.ctr, 2)}`), datasets: [{ label: 'CTR', data: ab.map(p => p.ctr), backgroundColor: ab.map((_, i) => palette[i]), borderRadius: 4, borderSkipped: 'left', maxBarThickness: 28 }] }, options: ao });
+
+    // --- списки ---
+    const C = T.cost;
+    $('costHint').textContent = `Итого ${money(C.total)} за ${T.period_days} дн.`;
+    const share = v => (num(C.total) ? ` · ${Math.round(num(v) / num(C.total) * 100)} %` : '');
+    fillList('costList', [['Ручной труд', money(C.labor) + share(C.labor)], ['VPS (доля)', money(C.infra) + share(C.infra)],
+      ['Сервисы', money(C.tools) + share(C.tools)], ['LLM (токены)', money(C.llm) + share(C.llm)],
+      ['LLM на сценарий', num(T.unit.llm_cost_per_script) === null ? '—' : num(T.unit.llm_cost_per_script).toFixed(4).replace('.', ',') + ' ' + cur]]);
+    const Q = T.quality || {};
+    fillList('qualityList', [['Одобрение роликов', fmtPct(Q.approval_rate)], ['Успешный рендер', fmtPct(Q.render_success_rate)],
+      ['Успешная публикация', fmtPct(Q.publish_success_rate)], ['Сценарий с LLM', fmtPct(Q.script_success_rate)],
+      ['Ошибки workflow', fmtInt(F.workflow_errors)]]);
+    const A = T.automation || {};
+    $('autoHint').textContent = `Базовая линия ${A.baseline_min_per_video ?? '—'} мин/ролик вручную`;
+    fillList('autoList', [['Минут на ролик', `${A.baseline_min_per_video ?? '—'} → ${A.actual_min_per_video ?? '—'}`],
+      ['Сокращение времени', fmtPct(A.time_reduction, 0)], ['Сэкономлено часов', A.hours_saved ?? '—'],
+      ['Ценность времени', money(A.value_saved)]]);
+  }
+
+  function show(data) { current = data; $('error').classList.add('hidden'); render(); }
+
+  // ---------- управление ----------
+  $('file').addEventListener('change', ev => {
+    const f = ev.target.files && ev.target.files[0];
+    if (!f) return;
+    if (f.size > 5 * 1024 * 1024) { $('error').textContent = 'Файл больше 5 MB — это не отчёт SVF 22.'; $('error').classList.remove('hidden'); return; }
+    const rd = new FileReader();
+    rd.onload = () => {
+      try { show(normalize(JSON.parse(String(rd.result)))); }
+      catch (e) { $('error').textContent = 'Не удалось открыть отчёт: ' + e.message; $('error').classList.remove('hidden'); }
+    };
+    rd.readAsText(f);
+    ev.target.value = '';
+  });
+  $('demo').addEventListener('click', () => show(window.SVF_DASHBOARD));
+  $('theme').addEventListener('click', () => {
+    const root = document.documentElement;
+    const dark = root.dataset.theme ? root.dataset.theme === 'dark' : matchMedia('(prefers-color-scheme: dark)').matches;
+    root.dataset.theme = dark ? 'light' : 'dark';
+    try { localStorage.setItem('svf-theme', root.dataset.theme); } catch (e) { /* приватный режим */ }
+    if (current) render();
+  });
+  try { const t = localStorage.getItem('svf-theme'); if (t === 'light' || t === 'dark') document.documentElement.dataset.theme = t; } catch (e) { /* ignore */ }
+  matchMedia('(prefers-color-scheme: dark)').addEventListener('change', () => { if (current && !document.documentElement.dataset.theme) render(); });
+
+  if (typeof Chart === 'undefined') {
+    $('error').textContent = 'Chart.js не загрузился (нет интернета?). Таблица и списки ниже работают и без него.';
+    $('error').classList.remove('hidden');
+    window.Chart = function () { return { destroy() {} }; };   // заглушка: остальной дашборд рендерится
+  }
+  if (window.Chart && Chart.defaults) Chart.defaults.locale = 'ru-RU';
+  if (window.SVF_DASHBOARD) show(window.SVF_DASHBOARD);
+  else { $('error').textContent = 'Нет demo-data.js: выполни `node tools/demo_kpi.js` или открой отчёт из media/reports/.'; $('error').classList.remove('hidden'); }
+})();
+</script>
+</body>
+</html>

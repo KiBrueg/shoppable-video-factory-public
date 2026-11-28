@@ -1,0 +1,8 @@
+.env
+media/*
+!media/.gitkeep
+build/
+test/
+node_modules
+tests/e2e/last_run.json
+*.part.mp4
