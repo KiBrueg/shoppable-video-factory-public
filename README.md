@@ -9,9 +9,7 @@
 ![n8n](https://img.shields.io/badge/n8n-2.49.8-EA4B71)
 ![Version](https://img.shields.io/badge/version-2.0.0-blue)
 
-![Banner / banner](docs/banner_example.png)
-
-![KPI-Dashboard](docs/dashboard/screenshot.png)
+![Shoppable Video Banner Preview](docs/banner_example.png)
 
 ---
 
@@ -20,7 +18,11 @@
 
 Portfolio-Projekt: eine **n8n**-Pipeline, die aus einem Produkt ein kurzes vertikales Video mit Produktbanner erstellt, es als **Pinterest Video Pin** mit Affiliate-Link veröffentlicht und für jedes Video **KPIs/ROI** berechnet. Weitere Netzwerke sind als Stubs angebunden und werden einzeln aktiviert.
 
-Oben: Banner in den letzten Sekunden des Videos und das **KPI-Dashboard** ([docs/dashboard/index.html](docs/dashboard/index.html), öffnet per Doppelklick; die Demodaten sind synthetisch und mit demselben Code berechnet wie in n8n).
+Oben: so sieht das von `scripts/banner.sh` erzeugte Video aus — die Produktkarte erscheint in den letzten Sekunden (Bild und Produkt sind synthetisch).
+
+**KPI-Dashboard** ([docs/dashboard/index.html](docs/dashboard/index.html), öffnet per Doppelklick, Sprache DE/EN umschaltbar; die Demodaten sind synthetisch und mit demselben Code berechnet wie in n8n):
+
+![KPI-Dashboard](docs/dashboard/screenshot.png)
 
 ### Was das Projekt zeigt
 
@@ -176,7 +178,11 @@ Dokumente (derzeit auf Russisch): [CHANGELOG.md](CHANGELOG.md) · [SETUP_GUIDE.m
 
 Portfolio project: an **n8n** pipeline that turns a product into a short vertical video with a product banner, publishes it as a **Pinterest Video Pin** with an affiliate link and computes **KPIs/ROI** for every video. Other networks are wired in as stubs and are enabled one at a time.
 
-Above: the banner in the last seconds of the video and the **KPI dashboard** ([docs/dashboard/index.html](docs/dashboard/index.html), opens with a double click; the demo data is synthetic and computed by the same code as in n8n).
+Above: what a video rendered by `scripts/banner.sh` looks like — the product card appears in the last seconds (frame and product are synthetic).
+
+**KPI dashboard** ([docs/dashboard/index.html](docs/dashboard/index.html), opens with a double click, DE/EN language toggle; the demo data is synthetic and computed by the same code as in n8n):
+
+![KPI dashboard](docs/dashboard/screenshot-en.png)
 
 ### What the project demonstrates
 
