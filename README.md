@@ -2,7 +2,7 @@
 
 **[🇩🇪 Deutsch](#deutsch) | [🇬🇧 English](#english)**
 
-[![CI](https://github.com/KiBrueg/shoppable-video-factory-public/actions/workflows/ci.yml/badge.svg)](https://github.com/KiBrueg/shoppable-video-factory-public/actions/workflows/ci.yml)
+[![CI](https://github.com/KiBrueg/shoppable-video-factory/actions/workflows/ci.yml/badge.svg)](https://github.com/KiBrueg/shoppable-video-factory/actions/workflows/ci.yml)
 ![E2E](https://img.shields.io/badge/e2e-37%2F37-brightgreen)
 ![Unit tests](https://img.shields.io/badge/unit-43%2F43-brightgreen)
 ![banner.sh](https://img.shields.io/badge/banner.sh-26%2F26-brightgreen)
@@ -10,6 +10,23 @@
 ![Version](https://img.shields.io/badge/version-2.0.0-blue)
 
 ![Shoppable Video Banner Preview](docs/banner_example.png)
+
+---
+
+## 🖼️ Showcase / Portfolio
+
+<table>
+<tr>
+<td><img src="docs/portfolio/showcase-phone-case.jpg" alt="Phone Case – Desktop Player"/></td>
+<td><img src="docs/portfolio/showcase-dress-mobile.jpg" alt="Black Dress – Mobile Reels"/></td>
+</tr>
+<tr>
+<td><img src="docs/portfolio/showcase-earbuds.jpg" alt="Earbuds – Desktop Player"/></td>
+<td><img src="docs/portfolio/showcase-blazer.jpg" alt="Blazer – Desktop Player"/></td>
+</tr>
+</table>
+
+*Mockups generated with Grok Imagine — same visual output the pipeline produces via `scripts/banner.sh` + FFmpeg.*
 
 ---
 
