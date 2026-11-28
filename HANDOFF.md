@@ -16,7 +16,7 @@
 
 ## 2. Порядок работы (для владельца)
 
-1. Скачай `shoppable-video-factory.tar.gz` из Library → распакуй в `C:\Users\brueg\Desktop\projects\VideoContentFactory` (команда в `SETUP_GUIDE.md` §1).
+1. Скачай `shoppable-video-factory.tar.gz` из Library → распакуй в `C:\projects\VideoContentFactory` (команда в `SETUP_GUIDE.md` §1).
 2. В папке: `claude` → вставь: **«Прочитай HANDOFF.md и CLAUDE_CODE_PROMPT.md и действуй по ним»**.
 3. Дальше Claude Code ведёт по шагам ниже, ручные шаги с секретами делаешь ты.
 

@@ -1,7 +1,7 @@
 # Shoppable Video Factory (n8n)
 
 <!-- Бейджи: замени KiBrueg/shoppable-video-factory на фактический owner/repo после создания репозитория -->
-[![CI](https://github.com/KiBrueg/shoppable-video-factory/actions/workflows/ci.yml/badge.svg)](https://github.com/KiBrueg/shoppable-video-factory/actions/workflows/ci.yml)
+[![CI](https://github.com/KiBrueg/shoppable-video-factory-public/actions/workflows/ci.yml/badge.svg)](https://github.com/KiBrueg/shoppable-video-factory-public/actions/workflows/ci.yml)
 ![E2E](https://img.shields.io/badge/e2e-37%2F37-brightgreen)
 ![Unit tests](https://img.shields.io/badge/unit-43%2F43-brightgreen)
 ![banner.sh](https://img.shields.io/badge/banner.sh-26%2F26-brightgreen)

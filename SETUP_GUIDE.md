@@ -31,7 +31,7 @@
 2. Распакуй в целевую папку (PowerShell):
 
 ```powershell
-$dst = "C:\Users\brueg\Desktop\projects\VideoContentFactory"
+$dst = "C:\projects\VideoContentFactory"
 New-Item -ItemType Directory -Force $dst | Out-Null
 tar -xzf "$env:USERPROFILE\Downloads\shoppable-video-factory.tar.gz" -C $dst --strip-components=1
 cd $dst
@@ -46,7 +46,7 @@ claude
 ## 2. Структура папки
 
 ```
-C:\Users\brueg\Desktop\projects\VideoContentFactory\
+C:\projects\VideoContentFactory\
 ├─ CLAUDE.md                 ← Claude Code читает автоматически при старте
 ├─ CLAUDE_CODE_PROMPT.md     ← стартовый промпт + полный контекст
 ├─ SETUP_GUIDE.md            ← этот файл
@@ -92,7 +92,7 @@ make e2e       # опционально, если есть Docker Desktop: 37/37
 
 1. В Telegram открой **@BotFather** → `/newbot`.
 2. Имя (любое): `SVF Factory`.
-3. Username (уникальный, на `bot`): например `svf_kirill_bot`.
+3. Username (уникальный, на `bot`): например `svf_demo_bot`.
 4. BotFather пришлёт токен вида `1234567890:AA...` — **это секрет**, в `.env` и в git не кладём, только в n8n Credentials (шаг 6).
 5. Открой своего бота → **Start** (`/start`). Без этого бот не может писать тебе.
 6. Chat id: напиши **@userinfobot** → он ответит `Id: 123456789`. Это значение для `SVF_TELEGRAM_ADMIN_CHAT_ID`.
@@ -164,7 +164,7 @@ Claude Code: **спроси владельца, A или B, прежде чем 
 `rsync` в Windows по умолчанию нет — используем `tar` + `scp`:
 
 ```bash
-# из C:\Users\brueg\Desktop\projects\VideoContentFactory (Git Bash)
+# из C:\projects\VideoContentFactory (Git Bash)
 tar --exclude=.git --exclude=node_modules -czf /tmp/svf.tgz .
 scp /tmp/svf.tgz user@VPS:/tmp/svf.tgz
 ssh user@VPS 'sudo mkdir -p /opt/svf && sudo chown $USER /opt/svf && tar -xzf /tmp/svf.tgz -C /opt/svf && rm /tmp/svf.tgz'

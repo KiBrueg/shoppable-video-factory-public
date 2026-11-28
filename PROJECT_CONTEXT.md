@@ -128,4 +128,4 @@ make dashboard  # пересобрать demo-data.js дашборда
 
 **Артефакты документации:** `README.md` (обзор, запуск, команды, KPI, скриншот дашборда), `docs/RUNBOOK.md` (эксплуатация), `docs/adr/` (решения), `docs/dashboard/` (KPI-дашборд), `deploy/` (прокси), `docs/ARCHITECTURE.md` (диаграммы), `docs/SECURITY.md` (угрозы, ротация, чек-лист), `docs/METRICS.md` (KPI, формулы, A/B), `SETUP_GUIDE.md`, `HANDOFF.md` (старт для Claude Code), `CHANGELOG.md`, `PROJECT_CONTEXT.md`.
 
-Файлы: `/mnt/project-files/shoppable-video-factory/` и архив `/mnt/project-files/shoppable-video-factory.tar.gz`. Локально: `C:\Users\brueg\Desktop\projects\VideoContentFactory`, на VPS по умолчанию отдельный стек `/opt/svf` (вариант A).
+Файлы: `/mnt/project-files/shoppable-video-factory/` и архив `/mnt/project-files/shoppable-video-factory.tar.gz`. Локально: `C:\projects\VideoContentFactory`, на VPS по умолчанию отдельный стек `/opt/svf` (вариант A).
