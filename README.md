@@ -1,6 +1,5 @@
 # Shoppable Video Factory (n8n)
 
-<!-- Бейджи: замени KiBrueg/shoppable-video-factory на фактический owner/repo после создания репозитория -->
 [![CI](https://github.com/KiBrueg/shoppable-video-factory-public/actions/workflows/ci.yml/badge.svg)](https://github.com/KiBrueg/shoppable-video-factory-public/actions/workflows/ci.yml)
 ![E2E](https://img.shields.io/badge/e2e-37%2F37-brightgreen)
 ![Unit tests](https://img.shields.io/badge/unit-43%2F43-brightgreen)
@@ -8,155 +7,155 @@
 ![n8n](https://img.shields.io/badge/n8n-2.49.8-EA4B71)
 ![Version](https://img.shields.io/badge/version-2.0.0-blue)
 
-Портфолио-проект: конвейер на **n8n**, который превращает товар в короткое вертикальное видео с товарным баннером, публикует его как **Pinterest Video Pin** с партнёрской ссылкой и считает **KPI/ROI** каждого ролика. Остальные сети подключены как заглушки и включаются по одной.
+Portfolio-Projekt: eine **n8n**-Pipeline, die aus einem Produkt ein kurzes vertikales Video mit Produktbanner erstellt, es als **Pinterest Video Pin** mit Affiliate-Link veröffentlicht und für jedes Video **KPIs/ROI** berechnet. Weitere Netzwerke sind als Stubs angebunden und werden einzeln aktiviert.
 
-![Баннер в последние секунды ролика](docs/banner_example.png)
+![Banner in den letzten Sekunden des Videos](docs/banner_example.png)
 
-**KPI-дашборд** ([docs/dashboard/index.html](docs/dashboard/index.html), открывается двойным кликом; демо-данные синтетические, посчитаны тем же кодом, что и в n8n):
+**KPI-Dashboard** ([docs/dashboard/index.html](docs/dashboard/index.html), öffnet per Doppelklick; die Demodaten sind synthetisch und mit demselben Code berechnet wie in n8n):
 
-![KPI-дашборд](docs/dashboard/screenshot.png)
+![KPI-Dashboard](docs/dashboard/screenshot.png)
 
-## Что показывает проект
+## Was das Projekt zeigt
 
-| Навык | Где смотреть |
+| Kompetenz | Wo zu finden |
 |---|---|
-| Оркестрация: 10 workflow, sub-workflow с единым контрактом, Error Workflow, human-in-the-loop | `workflows/`, [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md) |
-| Workflow-as-code: JSON генерируется из Python, линтер и валидатор против описаний нод n8n | `tools/` |
-| Медиа: FFmpeg-скрипт (POSIX sh) — 9:16, карточка товара, метка «Werbung», музыка | `scripts/banner.sh` |
-| Измеримость: журнал событий, воронка, CPM/CPC/EPC, ROI/ROAS, A/B типажей (z-тест + бандит) | `22_kpi_report`, `/stats` |
-| Надёжность: повторы LLM, fallback ссылок, статусная машина, healthcheck, ретеншн | `21_healthcheck`, ARCHITECTURE §3 |
-| Безопасность: секреты только в Credentials, base64-текст в FFmpeg, SSRF-фильтр, соль webhook-секрета | ARCHITECTURE §6 |
-| Тесты и CI: E2E в живом n8n (Docker) с моками API, юнит-тесты, ShellCheck, gitleaks | `tests/`, `.github/workflows/ci.yml` |
-| Эксплуатация: runbook сбоев, бэкап/restore, откат, примеры reverse proxy с `limit_req` | [docs/RUNBOOK.md](docs/RUNBOOK.md), `scripts/backup.sh`, `deploy/` |
-| Инженерные решения: ADR (почему Pinterest, n8n, Shlink, Data Tables, ручной шаг видео) | [docs/adr/](docs/adr/README.md) |
-| Стоимость ≈ 0 €: self-hosted n8n + FFmpeg + Shlink, Gemini free tier, бесплатный Grok | — |
+| Orchestrierung: 10 Workflows, Sub-Workflows mit einheitlichem Vertrag, Error Workflow, Human-in-the-Loop | `workflows/`, [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md) |
+| Workflow-as-Code: JSON wird aus Python generiert, Linter und Validator gegen die n8n-Node-Beschreibungen | `tools/` |
+| Medien: FFmpeg-Skript (POSIX sh) — 9:16, Produktkarte, Kennzeichnung „Werbung", Musik | `scripts/banner.sh` |
+| Messbarkeit: Event-Log, Funnel, CPM/CPC/EPC, ROI/ROAS, A/B-Test der Personas (z-Test + Bandit) | `22_kpi_report`, `/stats` |
+| Zuverlässigkeit: LLM-Retries, Link-Fallback, Statusmaschine, Healthcheck, Retention | `21_healthcheck`, ARCHITECTURE §3 |
+| Sicherheit: Secrets nur in Credentials, base64-Text in FFmpeg, SSRF-Filter, Salt für das Webhook-Secret | ARCHITECTURE §6 |
+| Tests und CI: E2E in echtem n8n (Docker) mit API-Mocks, Unit-Tests, ShellCheck, gitleaks | `tests/`, `.github/workflows/ci.yml` |
+| Betrieb: Runbook für Störungen, Backup/Restore, Rollback, Reverse-Proxy-Beispiele mit `limit_req` | [docs/RUNBOOK.md](docs/RUNBOOK.md), `scripts/backup.sh`, `deploy/` |
+| Architekturentscheidungen: ADRs (warum Pinterest, n8n, Shlink, Data Tables, manueller Videoschritt) | [docs/adr/](docs/adr/README.md) |
+| Kosten ≈ 0 €: self-hosted n8n + FFmpeg + Shlink, Gemini Free Tier, kostenloses Grok | — |
 
-## Архитектура (кратко)
+## Architektur (Kurzfassung)
 
 ```mermaid
 flowchart LR
-  A[01 Script generator<br/>cron 09:00] -->|LLM: тексты + промпты| DT[(Data Tables)]
-  A -->|промпты #P id| TG[[Telegram]]
-  TG -->|видео из Grok| B[02 Telegram router]
-  B -->|FFmpeg + ссылка + превью ✅/❌| TG
+  A[01 Script generator<br/>cron 09:00] -->|LLM: Texte + Prompts| DT[(Data Tables)]
+  A -->|Prompts #P id| TG[[Telegram]]
+  TG -->|Video aus Grok| B[02 Telegram router]
+  B -->|FFmpeg + Link + Vorschau ✅/❌| TG
   B -->|✅| C[10 Publish]
   C --> P[11 Pinterest]
   C --> S[19 Stub]
   N[20 Analytics<br/>cron 22:00] --> DT
-  K[22 KPI report<br/>пн 09:00, /stats] -->|отчёт| TG
+  K[22 KPI report<br/>Mo 09:00, /stats] -->|Bericht| TG
   H[21 Healthcheck<br/>cron 08:30] -.-> TG
   E[90 Error handler] -.-> TG
 ```
 
-Подробно — контекст системы, sequence от товара до пина, статусная машина, ER-схема таблиц и CI/CD: **[docs/ARCHITECTURE.md](docs/ARCHITECTURE.md)**.
+Ausführlich — Systemkontext, Sequenz vom Produkt bis zum Pin, Statusmaschine, ER-Schema der Tabellen und CI/CD: **[docs/ARCHITECTURE.md](docs/ARCHITECTURE.md)**.
 
-| Workflow | Триггер | Что делает |
+| Workflow | Trigger | Funktion |
 |---|---|---|
-| `00_setup` | вручную (идемпотентно) | папки медиа, Data Tables `svf_products`, `svf_personas`, `svf_events`, демо-данные |
-| `01_script_generator` | cron 09:00 | товар `new` → типаж (бандит) → LLM → 2 промпта в Telegram; сбой LLM → 3 попытки → `script_failed` |
-| `02_telegram_router` | Telegram Trigger | видео → валидация → FFmpeg → ссылка → превью → одобрение → `10`; команды бота |
-| `10_publish` | sub-workflow | защита от двойной публикации, fan-out по `SVF_PLATFORMS`, `publish_failed` |
-| `11_publish_pinterest` | sub-workflow | `dry_run` / `manual` / `api` (Pinterest API v5: media → S3 → poll → pin) |
-| `19_publish_stub` | sub-workflow | заглушка TikTok / YouTube / Instagram |
-| `20_analytics` | cron 22:00 | Shlink + Pinterest Analytics → метрики, A/B типажей, снимок в `svf_events` |
-| `21_healthcheck` | cron 08:30 | конфиг, диск, FFmpeg, Shlink, LLM, зависшие статусы, ретеншн медиа |
-| `22_kpi_report` | пн 09:00, `/stats` | KPI/ROI → Telegram + `media/reports/kpi-*.json` |
-| `90_error_handler` | Error Trigger | алерт в Telegram + событие `workflow_error` |
+| `00_setup` | manuell (idempotent) | Medienordner, Data Tables `svf_products`, `svf_personas`, `svf_events`, Demodaten |
+| `01_script_generator` | cron 09:00 | Produkt `new` → Persona (Bandit) → LLM → 2 Prompts an Telegram; LLM-Fehler → 3 Versuche → `script_failed` |
+| `02_telegram_router` | Telegram Trigger | Video → Validierung → FFmpeg → Link → Vorschau → Freigabe → `10`; Bot-Befehle |
+| `10_publish` | Sub-Workflow | Schutz vor Doppelveröffentlichung, Fan-out über `SVF_PLATFORMS`, `publish_failed` |
+| `11_publish_pinterest` | Sub-Workflow | `dry_run` / `manual` / `api` (Pinterest API v5: media → S3 → poll → pin) |
+| `19_publish_stub` | Sub-Workflow | Stub für TikTok / YouTube / Instagram |
+| `20_analytics` | cron 22:00 | Shlink + Pinterest Analytics → Metriken, A/B der Personas, Snapshot in `svf_events` |
+| `21_healthcheck` | cron 08:30 | Konfiguration, Speicherplatz, FFmpeg, Shlink, LLM, hängende Status, Medien-Retention |
+| `22_kpi_report` | Mo 09:00, `/stats` | KPI/ROI → Telegram + `media/reports/kpi-*.json` |
+| `90_error_handler` | Error Trigger | Alarm in Telegram + Event `workflow_error` |
 
-Статусы товара: `new → scripted → rendering → awaiting_approval → published | published_manual | published_dry_run`; ошибки: `script_failed`, `render_failed`, `rejected`, `publish_failed` (из трёх последних можно прислать новое видео).
+Produktstatus: `new → scripted → rendering → awaiting_approval → published | published_manual | published_dry_run`; Fehler: `script_failed`, `render_failed`, `rejected`, `publish_failed` (bei den letzten drei kann ein neues Video gesendet werden).
 
-## Команды бота
+## Bot-Befehle
 
-| Команда | Что делает |
+| Befehl | Funktion |
 |---|---|
-| *видео ответом на промпт `#P<id>`* | рендер баннера, ссылка, превью с ✅/❌ |
-| `/stats [дней]` (алиас `/kpi`) | KPI-отчёт за период, по умолчанию 7 дней (1–365) |
-| `/revenue <сумма> [#P<id>]` | записать выручку (из отчёта Amazon PartnerNet) → ROI |
-| `/pin #P<id> <url>` | привязать вручную опубликованный пин (режим `manual`) |
-| `/help` | список команд |
+| *Video als Antwort auf den Prompt `#P<id>`* | Banner rendern, Link, Vorschau mit ✅/❌ |
+| `/stats [Tage]` (Alias `/kpi`) | KPI-Bericht für den Zeitraum, Standard 7 Tage (1–365) |
+| `/revenue <Betrag> [#P<id>]` | Umsatz erfassen (aus dem Amazon-PartnerNet-Bericht) → ROI |
+| `/pin #P<id> <url>` | manuell veröffentlichten Pin verknüpfen (Modus `manual`) |
+| `/help` | Befehlsliste |
 
-Бот отвечает только чату `SVF_TELEGRAM_ADMIN_CHAT_ID` (фильтр в самом триггере + проверка в коде).
+Der Bot antwortet nur dem Chat `SVF_TELEGRAM_ADMIN_CHAT_ID` (Filter im Trigger selbst + Prüfung im Code).
 
-## KPI и ROI
+## KPIs und ROI
 
-Еженедельно и по `/stats` считаются: воронка по статусам; качество (доля одобренных, успешность рендера и публикации, медианный цикл «скрипт → пин»); охват (показы, просмотры, сохранения, клики, CTR); затраты (LLM по токенам, VPS, сервисы, ручной труд); юнит-экономика (стоимость ролика, CPM, CPC, EPC); выручка, прибыль, **ROI/ROAS**; эффект автоматизации (сэкономленные часы и €); A/B типажей с z-тестом. Модель затрат настраивается в `.env` (`SVF_COST_*`, `SVF_HOURLY_RATE`, `SVF_MANUAL_MINUTES_PER_VIDEO`, `SVF_BASELINE_*`, `SVF_LLM_PRICE_*`). Формулы — в Code-ноде `Compute KPIs` (`tools/build_workflows.py`, константа `KPI_COMPUTE`), описание — [docs/METRICS.md](docs/METRICS.md). Визуализация — [docs/dashboard](docs/dashboard/index.html): демо или реальный `media/reports/kpi-*.json`.
+Wöchentlich und per `/stats` werden berechnet: Funnel nach Status; Qualität (Freigabequote, Erfolgsrate von Rendering und Veröffentlichung, medianer Zyklus „Skript → Pin"); Reichweite (Impressionen, Views, Saves, Klicks, CTR); Kosten (LLM nach Tokens, VPS, Dienste, manuelle Arbeit); Unit Economics (Kosten pro Video, CPM, CPC, EPC); Umsatz, Gewinn, **ROI/ROAS**; Automatisierungseffekt (eingesparte Stunden und €); A/B-Test der Personas mit z-Test. Das Kostenmodell wird in `.env` konfiguriert (`SVF_COST_*`, `SVF_HOURLY_RATE`, `SVF_MANUAL_MINUTES_PER_VIDEO`, `SVF_BASELINE_*`, `SVF_LLM_PRICE_*`). Die Formeln stehen in der Code-Node `Compute KPIs` (`tools/build_workflows.py`, Konstante `KPI_COMPUTE`), die Beschreibung in [docs/METRICS.md](docs/METRICS.md). Visualisierung: [docs/dashboard](docs/dashboard/index.html) mit Demodaten oder einem echten `media/reports/kpi-*.json`.
 
-## Запуск
+## Inbetriebnahme
 
-Требуется VPS с Docker, доменом и HTTPS reverse proxy (Telegram Trigger работает только через публичный HTTPS). Пошагово — **[SETUP_GUIDE.md](SETUP_GUIDE.md)**.
+Benötigt wird ein VPS mit Docker, Domain und HTTPS-Reverse-Proxy (der Telegram Trigger funktioniert nur über öffentliches HTTPS). Schritt für Schritt: **[SETUP_GUIDE.md](SETUP_GUIDE.md)**.
 
 ```bash
-cp .env.example .env                 # домены, chat id, режим публикации, N8N_ENCRYPTION_KEY, SHLINK_API_KEY
+cp .env.example .env                 # Domains, Chat-ID, Veröffentlichungsmodus, N8N_ENCRYPTION_KEY, SHLINK_API_KEY
 mkdir -p media/raw media/img media/out media/music media/personas media/reports
-sudo chown -R 1000:1000 media        # n8n работает от uid 1000
-docker compose up -d --build         # n8n (+FFmpeg) и Shlink
-make prod-build                      # workflow с уникальной солью → build/workflows (не в git)
+sudo chown -R 1000:1000 media        # n8n läuft als uid 1000
+docker compose up -d --build         # n8n (+FFmpeg) und Shlink
+make prod-build                      # Workflows mit eindeutigem Salt → build/workflows (nicht in git)
 docker compose cp build/workflows n8n:/tmp/workflows
 docker compose exec n8n n8n import:workflow --separate --input=/tmp/workflows
 ```
 
-> Импортируй **`build/workflows`**, а не `workflows/`: без соли секрет Telegram-webhook вычисляется из публичного репозитория.
+> Importiere **`build/workflows`**, nicht `workflows/`: ohne Salt lässt sich das Telegram-Webhook-Secret aus dem öffentlichen Repository berechnen.
 
-**Credentials** (имена должны совпадать):
+**Credentials** (die Namen müssen übereinstimmen):
 
-| Имя | Тип | Значение |
+| Name | Typ | Wert |
 |---|---|---|
-| `SVF Telegram Bot` | Telegram API | токен от @BotFather |
+| `SVF Telegram Bot` | Telegram API | Token von @BotFather |
 | `SVF LLM API Key` | Header Auth | `Authorization: Bearer <Gemini API key>` |
 | `SVF Shlink API Key` | Header Auth | `X-Api-Key: <SHLINK_API_KEY>` |
-| `SVF Pinterest Token` | Header Auth | `Authorization: Bearer <token>` (только режим `api`) |
+| `SVF Pinterest Token` | Header Auth | `Authorization: Bearer <token>` (nur Modus `api`) |
 
-**Порядок активации** (n8n 2.x требует, чтобы sub-workflow были опубликованы раньше родителя):
+**Aktivierungsreihenfolge** (n8n 2.x verlangt, dass Sub-Workflows vor dem Eltern-Workflow veröffentlicht werden):
 
-1. Запустить `00 Setup` вручную.
-2. Опубликовать **`19 → 11 → 10 → 22 → 02`**.
-3. Затем **`01`, `20`, `21`**. `90` не публикуется (подключён как Error Workflow).
-4. Первый прогон в `dry_run`: запустить `01` вручную, ответить видео боту, `/stats`.
+1. `00 Setup` manuell ausführen.
+2. **`19 → 11 → 10 → 22 → 02`** veröffentlichen.
+3. Danach **`01`, `20`, `21`**. `90` wird nicht veröffentlicht (ist als Error Workflow verknüpft).
+4. Erster Durchlauf in `dry_run`: `01` manuell starten, dem Bot mit einem Video antworten, `/stats`.
 
-## Режимы публикации (`SVF_PUBLISH_MODE`)
+## Veröffentlichungsmodi (`SVF_PUBLISH_MODE`)
 
-- `dry_run` (по умолчанию): весь конвейер работает, в Pinterest ничего не уходит.
-- `manual`: бот присылает готовый ролик, заголовок, описание и ссылку; после ручной публикации — `/pin #P<id> <url>`.
-- `api`: Pinterest API v5. Нужен бизнес-аккаунт и приложение в Pinterest Developers; trial access = только песочница.
+- `dry_run` (Standard): Die gesamte Pipeline läuft, an Pinterest wird nichts gesendet.
+- `manual`: Der Bot schickt das fertige Video, Titel, Beschreibung und Link; nach der manuellen Veröffentlichung `/pin #P<id> <url>`.
+- `api`: Pinterest API v5. Erfordert ein Business-Konto und eine App in Pinterest Developers; Trial Access = nur Sandbox.
 
-## Контент и ссылки
+## Inhalte und Links
 
-- **Ручной шаг (~5 мин/ролик):** кадр в Grok Imagine (фото товара + `image_prompt`) → image-to-video (`video_prompt`) → видео ответом боту. У бесплатных Grok/Pippit нет API, браузерная автоматизация нарушила бы их ToS. Отсюда 1 товар в день.
-- **Типажи** (`svf_personas`): фиктивные взрослые персонажи; выбор — epsilon-greedy бандит (априорный вес √TikTok-просмотров × фактическая кликабельность на Pinterest).
-- **Amazon PartnerNet:** прямая ссылка с `tag=` без сокращателя (правило Amazon), обязательная фраза добавляется автоматически. **Другие магазины:** Shlink + UTM; при сбое Shlink — длинная ссылка.
-- **Музыка:** только с коммерческой лицензией в `media/music/`. **Маркировка:** «Werbung · KI-Video» в кадре, «Werbung |» в описании (UWG §5a, MStV §22, AI Act ст. 50).
+- **Manueller Schritt (~5 Min./Video):** Bild in Grok Imagine (Produktfoto + `image_prompt`) → Image-to-Video (`video_prompt`) → Video als Antwort an den Bot. Die kostenlosen Versionen von Grok/Pippit haben keine API, und Browser-Automatisierung würde gegen ihre ToS verstoßen. Daher 1 Produkt pro Tag.
+- **Personas** (`svf_personas`): fiktive erwachsene Figuren; Auswahl per Epsilon-Greedy-Bandit (A-priori-Gewicht √TikTok-Views × tatsächliche Klickrate auf Pinterest).
+- **Amazon PartnerNet:** direkter Link mit `tag=` ohne URL-Shortener (Amazon-Regel), der Pflichthinweis wird automatisch ergänzt. **Andere Shops:** Shlink + UTM; fällt Shlink aus, wird der lange Link verwendet.
+- **Musik:** nur mit kommerzieller Lizenz in `media/music/`. **Kennzeichnung:** „Werbung · KI-Video" im Bild, „Werbung |" in der Beschreibung (UWG §5a, MStV §22, AI Act Art. 50).
 
-## Как проверено
+## Wie getestet wurde
 
-| Проверка | Результат |
+| Prüfung | Ergebnis |
 |---|---|
-| E2E в настоящем n8n 2.49.8 (Docker) с моками Telegram/LLM/Shlink/Pinterest | **37/37** |
-| Юнит-тесты Code-нод и KPI-движка (`node --test`) | **43/43** |
-| `banner.sh` в sh, dash и образе n8n (busybox) | **26/26** |
-| Параметры нод против описаний n8n 2.49.8 + линтер workflow | OK |
-| Реальные Telegram / Gemini / Shlink / Pinterest API | не проверено (нужны аккаунты) |
+| E2E in echtem n8n 2.49.8 (Docker) mit Mocks für Telegram/LLM/Shlink/Pinterest | **37/37** |
+| Unit-Tests der Code-Nodes und der KPI-Engine (`node --test`) | **43/43** |
+| `banner.sh` in sh, dash und im n8n-Image (busybox) | **26/26** |
+| Node-Parameter gegen die Beschreibungen von n8n 2.49.8 + Workflow-Linter | OK |
+| Echte Telegram- / Gemini- / Shlink- / Pinterest-APIs | nicht getestet (Konten erforderlich) |
 
-E2E покрывает: setup без дублей, LLM → `scripted`, неверный webhook-секрет → 403, FFmpeg 1080×1920, Shlink, превью и одобрение, Pinterest api (media → S3 → poll → pin), команды бота, аналитику, KPI-файл, healthcheck, битое видео → `render_failed`, мусор от LLM → повтор, чужой чат игнорируется.
+E2E deckt ab: Setup ohne Duplikate, LLM → `scripted`, falsches Webhook-Secret → 403, FFmpeg 1080×1920, Shlink, Vorschau und Freigabe, Pinterest api (media → S3 → poll → pin), Bot-Befehle, Analytics, KPI-Datei, Healthcheck, defektes Video → `render_failed`, unbrauchbare LLM-Antwort → Wiederholung, fremder Chat wird ignoriert.
 
-## Разработка
+## Entwicklung
 
 ```bash
-make build       # workflows/*.json генерируются из tools/build_workflows.py — руками не править
-make lint test   # линтер workflow + ShellCheck + юнит-тесты
-make test-banner # тесты FFmpeg-скрипта
-make e2e         # E2E в живом n8n (нужен Docker + ffmpeg)
-make validate    # сверка с описаниями нод n8n 2.49.8
-make dashboard   # демо-данные дашборда через production-код SVF 22 (детерминированно, CI проверяет актуальность)
+make build       # workflows/*.json werden aus tools/build_workflows.py generiert — nicht von Hand bearbeiten
+make lint test   # Workflow-Linter + ShellCheck + Unit-Tests
+make test-banner # Tests des FFmpeg-Skripts
+make e2e         # E2E in echtem n8n (benötigt Docker + ffmpeg)
+make validate    # Abgleich mit den Node-Beschreibungen von n8n 2.49.8
+make dashboard   # Dashboard-Demodaten über den Produktionscode von SVF 22 (deterministisch, CI prüft Aktualität)
 make check       # build + lint + test + test-banner + dashboard
 ```
 
-Новая платформа: sub-workflow по образцу `11` (контракт `{productId, videoPath, title, description, link}` → `{platform, status, postId, postUrl}`) + правило в Switch `10` + имя в `IMPLEMENTED` и `SVF_PLATFORMS`.
+Neue Plattform: Sub-Workflow nach dem Muster von `11` (Vertrag `{productId, videoPath, title, description, link}` → `{platform, status, postId, postUrl}`) + Regel im Switch von `10` + Name in `IMPLEMENTED` und `SVF_PLATFORMS`.
 
-## Ограничения
+## Einschränkungen
 
-- Telegram Bot API скачивает до **20 MB** → ролики 15–30 с, 720p+.
-- Генерация видео — ручной шаг (нет API у бесплатных генераторов).
-- Pinterest trial access = sandbox; публичные пины требуют standard access.
-- Ссылки одобрения n8n не срабатывают для ботов (`isbot`) — открывать в Telegram/браузере.
+- Die Telegram Bot API lädt maximal **20 MB** herunter → Videos 15–30 s, 720p+.
+- Die Videogenerierung ist ein manueller Schritt (kostenlose Generatoren haben keine API).
+- Pinterest Trial Access = Sandbox; öffentliche Pins erfordern Standard Access.
+- Die Freigabe-Links von n8n funktionieren nicht für Bots (`isbot`) — in Telegram bzw. im Browser öffnen.
 
-Документы: [CHANGELOG.md](CHANGELOG.md) · [SETUP_GUIDE.md](SETUP_GUIDE.md) · [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md) · [docs/SECURITY.md](docs/SECURITY.md) · [docs/METRICS.md](docs/METRICS.md) · [docs/RUNBOOK.md](docs/RUNBOOK.md) · [docs/adr/](docs/adr/README.md) · [PROJECT_CONTEXT.md](PROJECT_CONTEXT.md) · [HANDOFF.md](HANDOFF.md)
+Dokumente (derzeit auf Russisch): [CHANGELOG.md](CHANGELOG.md) · [SETUP_GUIDE.md](SETUP_GUIDE.md) · [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md) · [docs/SECURITY.md](docs/SECURITY.md) · [docs/METRICS.md](docs/METRICS.md) · [docs/RUNBOOK.md](docs/RUNBOOK.md) · [docs/adr/](docs/adr/README.md) · [PROJECT_CONTEXT.md](PROJECT_CONTEXT.md) · [HANDOFF.md](HANDOFF.md)
