@@ -26,4 +26,4 @@ n8n 2.49.8 в отдельном Docker-стеке (`/opt/svf`) с FFmpeg. Workf
 - ➕ Wait/`sendAndWait`, Error Workflow, расписания, Credentials (шифрование) — без своего кода.
 - ➖ Правка в UI теряется при следующей сборке — правило в `CLAUDE.md`.
 - ➖ n8n 2.x закрывает Execute Command и `$env` по умолчанию → явно включаем (`NODES_EXCLUDE`, `N8N_BLOCK_ENV_ACCESS_IN_NODE`), секреты в `$env` не кладём (`docs/SECURITY.md`).
-- ➖ Порядок публикации sub-workflow в 2.x важен: `19 → 11 → 10 → 22 → 02`, затем `01, 20, 21`.
+- ➖ Порядок публикации sub-workflow в 2.x важен: `19 → 11 → 10 → 22 → 21 → 02`, затем `01, 20`.

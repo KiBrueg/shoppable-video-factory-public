@@ -76,6 +76,24 @@ test('router: /stats [дней] с ограничением диапазона',
   assert.equal(parse({ chat: { id: 111 }, text: '/kpi@svf_bot' }).action, 'stats');
 });
 
+test('router: /health → action=health, чужому чату не отвечает', () => {
+  assert.equal(parse({ chat: { id: 111 }, text: '/health' }).action, 'health');
+  assert.equal(parse({ chat: { id: 111 }, text: '/health@svf_bot' }).action, 'health');
+  assert.equal(parse({ chat: { id: 999 }, text: '/health' }).action, 'ignore');
+});
+
+test('router: кто может нажать ✅/❌ в чате', () => {
+  const expr = nodeOf(router, 'Telegram: approve?').parameters.approverIds;
+  const ids = env => evalExpr(expr, { env });
+  assert.equal(ids({ SVF_TELEGRAM_ADMIN_CHAT_ID: '111' }), '111');                                        // личный чат
+  assert.equal(ids({ SVF_TELEGRAM_ADMIN_CHAT_ID: '-100500' }), '');                                       // группа: id чата ≠ id пользователя
+  assert.equal(ids({ SVF_TELEGRAM_ADMIN_CHAT_ID: '-100500', SVF_TELEGRAM_APPROVER_IDS: '7, 8' }), '7, 8');
+});
+
+test('router: триггер подписан на callback_query (иначе кнопки в чате не дойдут)', () => {
+  assert.deepEqual(nodeOf(router, 'Telegram Trigger').parameters.updates, ['message', 'callback_query']);
+});
+
 test('router: /start и неизвестные команды → help', () => {
   assert.equal(parse({ chat: { id: 111 }, text: '/start' }).action, 'help');
 });
@@ -293,6 +311,25 @@ test('healthcheck: конфиг — ошибки и предупреждения
   assert.ok(r.issues.some(x => /ADMIN_CHAT_ID/.test(x)));
   assert.ok(r.issues.some(x => /https/.test(x)));
   assert.ok(r.warnings.some(x => /myspace/.test(x)));
+});
+
+test('healthcheck: группа без SVF_TELEGRAM_APPROVER_IDS → предупреждение', () => {
+  const warn = env => runCode(health, 'Config check', { env }).at(0).json.warnings.some(x => /APPROVER_IDS/.test(x));
+  assert.equal(warn({ SVF_TELEGRAM_ADMIN_CHAT_ID: '-100500100' }), true);
+  assert.equal(warn({ SVF_TELEGRAM_ADMIN_CHAT_ID: '-100500100', SVF_TELEGRAM_APPROVER_IDS: '7' }), false);
+  assert.equal(warn({ SVF_TELEGRAM_ADMIN_CHAT_ID: '123456' }), false);
+});
+
+test('healthcheck: без проблем молчит по cron, отвечает на /health и ручной запуск', () => {
+  const run = extra => runCode(health, 'Evaluate', { nodes: {
+    'Config check': [{ issues: [], warnings: [] }],
+    'Disk & media': [{ stdout: JSON.stringify({ writable: true, ffmpeg: 'x', font: true, disk_used_pct: 10, media_mb: 1, music_files: 1, deleted: 0 }) }],
+    'Shlink health': [{ status: 'pass' }], 'LLM: list models': [{ data: [] }],
+    'Pipeline state': [{ id: 1, status: 'new' }], ...extra,
+  } })[0].json.notify;
+  assert.equal(run({}), false);
+  assert.equal(run({ 'When called by another workflow': [{ source: 'telegram' }] }), true);
+  assert.equal(run({ 'Run manually': [{}] }), true);
 });
 
 test('healthcheck: зависший rendering и пустая очередь попадают в отчёт', () => {

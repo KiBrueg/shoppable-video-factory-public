@@ -558,7 +558,7 @@ def wf_script():
 # 02 Telegram router — видео и команды от владельца
 # =============================================================================
 PARSE_TG = r"""// Единственная точка входа из Telegram (у бота может быть только один webhook).
-// Проверяем отправителя, определяем действие: video | revenue | pin | stats | help | reply | ignore.
+// Проверяем отправителя, определяем действие: video | revenue | pin | stats | health | help | reply | ignore.
 const msg = $json.message ?? {};
 const adminChat = String($env.SVF_TELEGRAM_ADMIN_CHAT_ID ?? '').trim();
 const chatId = String(msg.chat?.id ?? '');
@@ -571,7 +571,7 @@ const file = msg.video ?? msg.animation ?? msg.document ?? null;
 const isVideo = Boolean(msg.video || msg.animation ||
   (msg.document && /^video\//i.test(String(msg.document.mime_type ?? ''))));
 const MAX_BYTES = 20 * 1024 * 1024;   // лимит скачивания Telegram Bot API
-const HELP = 'Пришли видео ответом на сообщение с промптом (или с подписью #P<id>). Команды: /stats [дней], /revenue <сумма> [#P<id>], /pin #P<id> <ссылка на пин>, /help';
+const HELP = 'Пришли видео ответом на сообщение с промптом (или с подписью #P<id>). Команды: /stats [дней], /revenue <сумма> [#P<id>], /pin #P<id> <ссылка на пин>, /health, /help';
 
 const out = { action: 'reply', reason: '', productId: null, chatId };
 if (!adminChat || chatId !== adminChat) {
@@ -594,6 +594,8 @@ if (!adminChat || chatId !== adminChat) {
   } else if (cmd === '/stats' || cmd === '/kpi') {
     const d = parseInt(args[0], 10);
     Object.assign(out, { action: 'stats', days: d > 0 && d <= 365 ? d : 7 });
+  } else if (cmd === '/health') {
+    out.action = 'health';
   } else {
     Object.assign(out, { action: 'help', reason: HELP });   // /start, /help, неизвестная команда
   }
@@ -689,7 +691,13 @@ PREVIEW_CAPTION = r"""={{ (() => {
 })() }}"""
 
 STATS_ROUTE = [("video", "video"), ("revenue", "revenue"), ("pin", "pin"),
-               ("stats", "stats"), ("help", "help"), ("reply", "reply")]
+               ("stats", "stats"), ("health", "health"), ("help", "help"), ("reply", "reply")]
+
+# Кто может нажать ✅/❌ в чате. В личном чате id чата = id пользователя; у группы id отрицательный,
+# поэтому там без SVF_TELEGRAM_APPROVER_IDS одобрить может любой участник группы.
+APPROVER_IDS = ("={{ String($env.SVF_TELEGRAM_APPROVER_IDS || '').trim() || "
+                "(/^\\d+$/.test(String($env.SVF_TELEGRAM_ADMIN_CHAT_ID || '').trim()) "
+                "? String($env.SVF_TELEGRAM_ADMIN_CHAT_ID).trim() : '') }}")
 
 
 def wf_router():
@@ -700,15 +708,17 @@ def wf_router():
         for k, v in STATS_ROUTE]},
         "options": {"fallbackOutput": "extra", "renameFallbackOutput": "ignore"}}
     n = [
-        sticky("Readme", "## 02 Telegram router\nВидео (ответ на промпт или подпись `#P<id>`) → валидация → баннер FFmpeg (+ лицензированная музыка) → ссылка (Amazon — прямая с тегом, остальные — Shlink, при сбое Shlink — длинная ссылка) → превью → ✅/❌ → **SVF 10 · Publish**.\nКоманды: `/stats [дней]`, `/revenue <сумма> [#P<id>]`, `/pin #P<id> <url>`, `/help`.\nДоступ — только чат из `SVF_TELEGRAM_ADMIN_CHAT_ID` (фильтр в триггере + проверка в коде).", (-80, -400), 640, 280),
+        sticky("Readme", "## 02 Telegram router\nВидео (ответ на промпт или подпись `#P<id>`) → валидация → баннер FFmpeg (+ лицензированная музыка) → ссылка (Amazon — прямая с тегом, остальные — Shlink, при сбое Shlink — длинная ссылка) → превью → ✅/❌ → **SVF 10 · Publish**.\nКоманды: `/stats [дней]`, `/revenue <сумма> [#P<id>]`, `/pin #P<id> <url>`, `/health`, `/help`.\n✅/❌ — кнопки прямо в чате (нужен публичный HTTPS, иначе n8n сам шлёт кнопки-ссылки).\nДоступ — только чат из `SVF_TELEGRAM_ADMIN_CHAT_ID` (фильтр в триггере + проверка в коде).", (-80, -400), 640, 280),
         node("Telegram Trigger", "n8n-nodes-base.telegramTrigger", 1.2, (0, 0), {
-            "updates": ["message"],
+            # callback_query нужен для кнопок ✅/❌: триггер сам пересылает их ожидающему execution.
+            # Чужие callback_query отсекает фильтр chatIds, workflow не запускается.
+            "updates": ["message", "callback_query"],
             "additionalFields": {"download": True,
                                  "chatIds": "={{ $env.SVF_TELEGRAM_ADMIN_CHAT_ID }}"},
         }, CRED["telegram"], webhookId=""),
         code("Parse message", (220, 0), PARSE_TG, each=True),
         node("Route action", "n8n-nodes-base.switch", 3.2, (440, 0), route),
-        node("Ignore", "n8n-nodes-base.noOp", 1, (660, 700), {}),
+        node("Ignore", "n8n-nodes-base.noOp", 1, (660, 980), {}),
         # --- video ---
         dt_get("Get product", (660, -200), [("id", "eq", "={{ $json.productId }}")], alwaysOutputData=True),
         code("Check product", (880, -200), CHECK_PRODUCT),
@@ -781,6 +791,11 @@ def wf_router():
             "approvalOptions": {"values": {"approvalType": "double",
                                            "approveLabel": "✅ Publish",
                                            "disapproveLabel": "❌ Reject"}},
+            # Решение одним нажатием в чате. Без публичного HTTPS нода откатывается на кнопки-ссылки.
+            "chatApproval": True,
+            "approverIds": APPROVER_IDS,
+            "unauthorizedReplyText": "Нет прав на одобрение публикации.",
+            "postDecisionBehavior": "showOutcome",
             "options": {"appendAttribution": False,
                         "limitWaitTime": {"values": {"limitType": "afterTimeInterval",
                                                      "resumeAmount": 24, "resumeUnit": "hours"}}},
@@ -816,9 +831,11 @@ def wf_router():
         tg_message("Telegram: pin saved", (880, 320),
                    f"={{{{ $json.id ? '📌 #P' + {R}.productId + ' привязан к пину ' + {R}.pinId + ' — охват подтянется в аналитике.' : '⚠️ #P' + {R}.productId + ' не найден.' }}}}"),
         # --- /stats ---
-        exec_wf("KPI report (SVF 22)", (660, 480), "kpi", {"days": (f"={{{{ {R}.days }}}}", "number")}),
+        exec_wf("KPI report (SVF 22)", (660, 500), "kpi", {"days": (f"={{{{ {R}.days }}}}", "number")}),
+        # --- /health ---
+        exec_wf("Healthcheck (SVF 21)", (660, 660), "health", {"source": ("telegram", "string")}),
         # --- help / reply ---
-        tg_message("Telegram: reply", (660, 600),
+        tg_message("Telegram: reply", (660, 820),
                    "=ℹ️ {{ $json.reason.replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;') }}"),
     ]
     e = [("Telegram Trigger", "Parse message"),
@@ -827,9 +844,10 @@ def wf_router():
          ("Route action", "Record revenue", 1),
          ("Route action", "Save pin id", 2),
          ("Route action", "KPI report (SVF 22)", 3),
-         ("Route action", "Telegram: reply", 4),
+         ("Route action", "Healthcheck (SVF 21)", 4),
          ("Route action", "Telegram: reply", 5),
-         ("Route action", "Ignore", 6),
+         ("Route action", "Telegram: reply", 6),
+         ("Route action", "Ignore", 7),
          ("Get product", "Check product"),
          ("Check product", "Can render?"),
          ("Can render?", "Save raw video", 0), ("Can render?", "Telegram: cannot render", 1),
@@ -1222,6 +1240,8 @@ if (val('SVF_PUBLISH_MODE') && !['dry_run', 'manual', 'api'].includes(val('SVF_P
   issues.push(`SVF_PUBLISH_MODE="${val('SVF_PUBLISH_MODE')}" (ожидается dry_run | manual | api)`);
 if (val('SVF_TELEGRAM_ADMIN_CHAT_ID') && !/^-?\d{5,15}$/.test(val('SVF_TELEGRAM_ADMIN_CHAT_ID')))
   issues.push('SVF_TELEGRAM_ADMIN_CHAT_ID должен быть числом');
+if (/^-/.test(val('SVF_TELEGRAM_ADMIN_CHAT_ID')) && !val('SVF_TELEGRAM_APPROVER_IDS'))
+  warnings.push('Админ-чат — группа, а SVF_TELEGRAM_APPROVER_IDS пуст: одобрить публикацию может любой участник');
 const test = val('SVF_TEST_MODE') === 'true';
 if (test) warnings.push('SVF_TEST_MODE=true — разрешены http://127.0.0.1 (только для e2e-стенда, не для продакшена)');
 if (val('SVF_LLM_BASE_URL') && !/^https:\/\//.test(val('SVF_LLM_BASE_URL')) && !test) issues.push('SVF_LLM_BASE_URL должен быть https');
@@ -1242,7 +1262,7 @@ for (const k of ['SVF_COST_INFRA_MONTH', 'SVF_COST_TOOLS_MONTH', 'SVF_HOURLY_RAT
   if (val(k) && !Number.isFinite(Number(val(k)))) warnings.push(`${k}="${val(k)}" не число`);
 return [{ json: { issues, warnings } }];"""
 
-HEALTH_EVAL = r"""// Сводим проверки в отчёт. Алерт — при проблемах; при ручном запуске — всегда.
+HEALTH_EVAL = r"""// Сводим проверки в отчёт. Алерт — при проблемах; при ручном запуске и по /health — всегда.
 const n = v => (Number.isFinite(Number(v)) ? Number(v) : 0);
 const cfg = $('Config check').first().json;
 const issues = [...cfg.issues], warnings = [...cfg.warnings], ok = [];
@@ -1277,21 +1297,22 @@ if (waiting.length) warnings.push(`Ждут видео > 3 дней: ${waiting.m
 if (!by.new) warnings.push('Очередь пуста: нет товаров со статусом new');
 if (by.script_failed) warnings.push(`script_failed: ${by.script_failed} (проверь error, верни в new)`);
 const summary = Object.entries(by).map(([k, v]) => `${k}: ${v}`).join(' · ') || 'нет товаров';
-let isManual = false;
-try { isManual = $('Run manually').isExecuted; } catch (e) { isManual = false; }
+const ran = name => { try { return Boolean($(name).isExecuted); } catch (e) { return false; } };
+const onDemand = ran('Run manually') || ran('When called by another workflow');   // UI или /health
 const esc = s => String(s ?? '').replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;');
 const icon = issues.length ? '🔴' : warnings.length ? '🟡' : '🟢';
 const text = [`${icon} <b>Healthcheck</b>`,
   ...issues.map(x => '❌ ' + esc(x)), ...warnings.map(x => '⚠️ ' + esc(x)), ...ok.map(x => '✅ ' + esc(x)),
   `📦 ${esc(summary)}`].join('\n').slice(0, 3900);
-return [{ json: { notify: issues.length > 0 || isManual, issues, warnings, text, status: icon } }];"""
+return [{ json: { notify: issues.length > 0 || onDemand, issues, warnings, text, status: icon } }];"""
 
 
 def wf_health():
     n = [
-        sticky("Readme", "## 21 Healthcheck\nКаждое утро до генерации: конфиг, диск/FFmpeg/шрифт/права, Shlink, LLM API, зависшие статусы, очередь. Чистит старые raw/img (`SVF_MEDIA_RETENTION_DAYS`).\nВ Telegram пишет только при проблемах; ручной запуск — всегда.", (-80, -300), 600, 200),
+        sticky("Readme", "## 21 Healthcheck\nКаждое утро до генерации: конфиг, диск/FFmpeg/шрифт/права, Shlink, LLM API, зависшие статусы, очередь. Чистит старые raw/img (`SVF_MEDIA_RETENTION_DAYS`).\nВ Telegram пишет только при проблемах; ручной запуск и команда `/health` — всегда.", (-80, -300), 600, 200),
         cron("Every day 08:30", (0, 0), "30 8 * * *"),
         manual((0, 180)),
+        wf_trigger((0, 340), [("source", "string")]),
         code("Config check", (220, 80), CONFIG_CHECK),
         node("Disk & media", "n8n-nodes-base.executeCommand", 1, (440, 80), {
             "executeOnce": True,
@@ -1315,6 +1336,7 @@ def wf_health():
     ]
     e = [("Every day 08:30", "Config check"),
          ("Run manually", "Config check"),
+         ("When called by another workflow", "Config check"),
          ("Config check", "Disk & media"),
          ("Disk & media", "Shlink health"),
          ("Shlink health", "LLM: list models"),
@@ -1483,7 +1505,8 @@ def wf_kpi():
             "options": {"format": True, "fileName": "kpi.json"}}),
         node("Save report", "n8n-nodes-base.readWriteFile", 1, (1540, 40), {
             "operation": "write",
-            "fileName": "={{ $env.SVF_MEDIA_DIR }}/reports/kpi-{{ $now.toFormat('yyyy-MM-dd') }}.json",
+            # Период ≠ 7 дней — в имени: «/stats 30» не должен затирать недельный отчёт того же дня.
+            "fileName": "={{ $env.SVF_MEDIA_DIR }}/reports/kpi-{{ $now.toFormat('yyyy-MM-dd') }}{{ $('Params').first().json.days === 7 ? '' : '-' + $('Params').first().json.days + 'd' }}.json",
             "dataPropertyName": "data", "options": {}}, onError="continueRegularOutput"),
     ]
     e = [("Every Monday 09:00", "Params"), ("Run manually", "Params"),

@@ -220,7 +220,7 @@
     {
       "parameters": {
         "operation": "write",
-        "fileName": "={{ $env.SVF_MEDIA_DIR }}/reports/kpi-{{ $now.toFormat('yyyy-MM-dd') }}.json",
+        "fileName": "={{ $env.SVF_MEDIA_DIR }}/reports/kpi-{{ $now.toFormat('yyyy-MM-dd') }}{{ $('Params').first().json.days === 7 ? '' : '-' + $('Params').first().json.days + 'd' }}.json",
         "dataPropertyName": "data",
         "options": {}
       },

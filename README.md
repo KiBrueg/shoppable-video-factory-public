@@ -3,8 +3,8 @@
 **[🇩🇪 Deutsch](#deutsch) | [🇬🇧 English](#english)**
 
 [![CI](https://github.com/KiBrueg/shoppable-video-factory/actions/workflows/ci.yml/badge.svg)](https://github.com/KiBrueg/shoppable-video-factory/actions/workflows/ci.yml)
-![E2E](https://img.shields.io/badge/e2e-37%2F37-brightgreen)
-![Unit tests](https://img.shields.io/badge/unit-43%2F43-brightgreen)
+![E2E](https://img.shields.io/badge/e2e-42%2F42-brightgreen)
+![Unit tests](https://img.shields.io/badge/unit-54%2F54-brightgreen)
 ![banner.sh](https://img.shields.io/badge/banner.sh-26%2F26-brightgreen)
 ![n8n](https://img.shields.io/badge/n8n-2.49.8-EA4B71)
 ![Version](https://img.shields.io/badge/version-2.0.0-blue)
@@ -27,6 +27,14 @@
 </table>
 
 *Mockups generated with Grok Imagine — same visual output the pipeline produces via `scripts/banner.sh` + FFmpeg.*
+
+### Workflows (n8n UI)
+
+*Screenshots from n8n 2.49.8: `02` Telegram router, `01` script generator, `11` Pinterest publishing.*
+
+![SVF 02 Telegram router](docs/portfolio/workflow-02-telegram-router.png)
+![SVF 01 Script generator](docs/portfolio/workflow-01-script-generator.png)
+![SVF 11 Pinterest](docs/portfolio/workflow-11-pinterest.png)
 
 ---
 
@@ -69,7 +77,7 @@ flowchart LR
   C --> S[19 Stub]
   N[20 Analytics<br/>cron 22:00] --> DT
   K[22 KPI report<br/>Mo 09:00, /stats] -->|Bericht| TG
-  H[21 Healthcheck<br/>cron 08:30] -.-> TG
+  H[21 Healthcheck<br/>cron 08:30, /health] -.-> TG
   E[90 Error handler] -.-> TG
 ```
 
@@ -84,7 +92,7 @@ Ausführlich — Systemkontext, Sequenz vom Produkt bis zum Pin, Statusmaschine,
 | `11_publish_pinterest` | Sub-Workflow | `dry_run` / `manual` / `api` (Pinterest API v5: media → S3 → poll → pin) |
 | `19_publish_stub` | Sub-Workflow | Stub für TikTok / YouTube / Instagram |
 | `20_analytics` | cron 22:00 | Shlink + Pinterest Analytics → Metriken, A/B der Personas, Snapshot in `svf_events` |
-| `21_healthcheck` | cron 08:30 | Konfiguration, Speicherplatz, FFmpeg, Shlink, LLM, hängende Status, Medien-Retention |
+| `21_healthcheck` | cron 08:30, `/health` | Konfiguration, Speicherplatz, FFmpeg, Shlink, LLM, hängende Status, Medien-Retention |
 | `22_kpi_report` | Mo 09:00, `/stats` | KPI/ROI → Telegram + `media/reports/kpi-*.json` |
 | `90_error_handler` | Error Trigger | Alarm in Telegram + Event `workflow_error` |
 
@@ -98,13 +106,14 @@ Produktstatus: `new → scripted → rendering → awaiting_approval → publish
 | `/stats [Tage]` (Alias `/kpi`) | KPI-Bericht für den Zeitraum, Standard 7 Tage (1–365) |
 | `/revenue <Betrag> [#P<id>]` | Umsatz erfassen (aus dem Amazon-PartnerNet-Bericht) → ROI |
 | `/pin #P<id> <url>` | manuell veröffentlichten Pin verknüpfen (Modus `manual`) |
+| `/health` | Healthcheck sofort ausführen: Konfiguration, Speicherplatz, FFmpeg, Shlink, LLM, hängende Produkte |
 | `/help` | Befehlsliste |
 
-Der Bot antwortet nur dem Chat `SVF_TELEGRAM_ADMIN_CHAT_ID` (Filter im Trigger selbst + Prüfung im Code).
+Der Bot antwortet nur dem Chat `SVF_TELEGRAM_ADMIN_CHAT_ID` (Filter im Trigger selbst + Prüfung im Code). ✅/❌ sind Buttons direkt im Chat; freigeben darf nur der Besitzer des privaten Chats oder wer in `SVF_TELEGRAM_APPROVER_IDS` steht (bei Gruppen angeben, sonst darf jedes Mitglied).
 
 ### KPIs und ROI
 
-Wöchentlich und per `/stats` werden berechnet: Funnel nach Status; Qualität (Freigabequote, Erfolgsrate von Rendering und Veröffentlichung, medianer Zyklus „Skript → Pin"); Reichweite (Impressionen, Views, Saves, Klicks, CTR); Kosten (LLM nach Tokens, VPS, Dienste, manuelle Arbeit); Unit Economics (Kosten pro Video, CPM, CPC, EPC); Umsatz, Gewinn, **ROI/ROAS**; Automatisierungseffekt (eingesparte Stunden und €); A/B-Test der Personas mit z-Test. Das Kostenmodell wird in `.env` konfiguriert (`SVF_COST_*`, `SVF_HOURLY_RATE`, `SVF_MANUAL_MINUTES_PER_VIDEO`, `SVF_BASELINE_*`, `SVF_LLM_PRICE_*`). Die Formeln stehen in der Code-Node `Compute KPIs` (`tools/build_workflows.py`, Konstante `KPI_COMPUTE`), die Beschreibung in [docs/METRICS.md](docs/METRICS.md). Visualisierung: [docs/dashboard](docs/dashboard/index.html) mit Demodaten oder einem echten `media/reports/kpi-*.json`.
+Wöchentlich und per `/stats` werden berechnet: Funnel nach Status; Qualität (Freigabequote, Erfolgsrate von Rendering und Veröffentlichung, medianer Zyklus „Skript → Pin"); Reichweite (Impressionen, Views, Saves, Klicks, CTR); Kosten (LLM nach Tokens, VPS, Dienste, manuelle Arbeit); Unit Economics (Kosten pro Video, CPM, CPC, EPC); Umsatz, Gewinn, **ROI/ROAS**; Automatisierungseffekt (eingesparte Stunden und €); A/B-Test der Personas mit z-Test. Das Kostenmodell wird in `.env` konfiguriert (`SVF_COST_*`, `SVF_HOURLY_RATE`, `SVF_MANUAL_MINUTES_PER_VIDEO`, `SVF_BASELINE_*`, `SVF_LLM_PRICE_*`). Die Formeln stehen in der Code-Node `Compute KPIs` (`tools/build_workflows.py`, Konstante `KPI_COMPUTE`), die Beschreibung in [docs/METRICS.md](docs/METRICS.md). Visualisierung: [docs/dashboard](docs/dashboard/index.html) mit Demodaten oder echten `media/reports/kpi-*.json`; mehrere Dateien auf einmal ergeben den Wochentrend.
 
 ### Inbetriebnahme
 
@@ -134,8 +143,8 @@ docker compose exec n8n n8n import:workflow --separate --input=/tmp/workflows
 **Aktivierungsreihenfolge** (n8n 2.x verlangt, dass Sub-Workflows vor dem Eltern-Workflow veröffentlicht werden):
 
 1. `00 Setup` manuell ausführen.
-2. **`19 → 11 → 10 → 22 → 02`** veröffentlichen.
-3. Danach **`01`, `20`, `21`**. `90` wird nicht veröffentlicht (ist als Error Workflow verknüpft).
+2. **`19 → 11 → 10 → 22 → 21 → 02`** veröffentlichen.
+3. Danach **`01`, `20`**. `90` wird nicht veröffentlicht (ist als Error Workflow verknüpft).
 4. Erster Durchlauf in `dry_run`: `01` manuell starten, dem Bot mit einem Video antworten, `/stats`.
 
 ### Veröffentlichungsmodi (`SVF_PUBLISH_MODE`)
@@ -155,13 +164,13 @@ docker compose exec n8n n8n import:workflow --separate --input=/tmp/workflows
 
 | Prüfung | Ergebnis |
 |---|---|
-| E2E in echtem n8n 2.49.8 (Docker) mit Mocks für Telegram/LLM/Shlink/Pinterest | **37/37** |
-| Unit-Tests der Code-Nodes und der KPI-Engine (`node --test`) | **43/43** |
+| E2E in echtem n8n 2.49.8 (Docker) mit Mocks für Telegram/LLM/Shlink/Pinterest | **42/42** |
+| Unit-Tests der Code-Nodes und der KPI-Engine (`node --test`) | **54/54** |
 | `banner.sh` in sh, dash und im n8n-Image (busybox) | **26/26** |
 | Node-Parameter gegen die Beschreibungen von n8n 2.49.8 + Workflow-Linter | OK |
 | Echte Telegram- / Gemini- / Shlink- / Pinterest-APIs | nicht getestet (Konten erforderlich) |
 
-E2E deckt ab: Setup ohne Duplikate, LLM → `scripted`, falsches Webhook-Secret → 403, FFmpeg 1080×1920, Shlink, Vorschau und Freigabe, Pinterest api (media → S3 → poll → pin), Bot-Befehle, Analytics, KPI-Datei, Healthcheck, defektes Video → `render_failed`, unbrauchbare LLM-Antwort → Wiederholung, fremder Chat wird ignoriert.
+E2E deckt ab: Setup ohne Duplikate, LLM → `scripted`, falsches Webhook-Secret → 403, FFmpeg 1080×1920, Shlink, Vorschau, Freigabe im Chat (fremder Klick wird abgelehnt), Fallback auf Link-Buttons und Ablehnung, Pinterest api (media → S3 → poll → pin), Bot-Befehle, Analytics, KPI-Datei, Healthcheck, defektes Video → `render_failed`, unbrauchbare LLM-Antwort → Wiederholung, fremder Chat wird ignoriert.
 
 ### Entwicklung
 
@@ -182,7 +191,7 @@ Neue Plattform: Sub-Workflow nach dem Muster von `11` (Vertrag `{productId, vide
 - Die Telegram Bot API lädt maximal **20 MB** herunter → Videos 15–30 s, 720p+.
 - Die Videogenerierung ist ein manueller Schritt (kostenlose Generatoren haben keine API).
 - Pinterest Trial Access = Sandbox; öffentliche Pins erfordern Standard Access.
-- Die Freigabe-Links von n8n funktionieren nicht für Bots (`isbot`) — in Telegram bzw. im Browser öffnen.
+- Freigabe-Buttons im Chat brauchen eine öffentliche HTTPS-Adresse; sonst sendet n8n Link-Buttons, die im Browser geöffnet werden.
 
 Dokumente (derzeit auf Russisch): [CHANGELOG.md](CHANGELOG.md) · [SETUP_GUIDE.md](SETUP_GUIDE.md) · [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md) · [docs/SECURITY.md](docs/SECURITY.md) · [docs/METRICS.md](docs/METRICS.md) · [docs/RUNBOOK.md](docs/RUNBOOK.md) · [docs/adr/](docs/adr/README.md) · [PROJECT_CONTEXT.md](PROJECT_CONTEXT.md) · [HANDOFF.md](HANDOFF.md)
 
@@ -229,7 +238,7 @@ flowchart LR
   C --> S[19 Stub]
   N[20 Analytics<br/>cron 22:00] --> DT
   K[22 KPI report<br/>Mon 09:00, /stats] -->|report| TG
-  H[21 Healthcheck<br/>cron 08:30] -.-> TG
+  H[21 Healthcheck<br/>cron 08:30, /health] -.-> TG
   E[90 Error handler] -.-> TG
 ```
 
@@ -244,7 +253,7 @@ In detail — system context, sequence from product to pin, status machine, ER s
 | `11_publish_pinterest` | sub-workflow | `dry_run` / `manual` / `api` (Pinterest API v5: media → S3 → poll → pin) |
 | `19_publish_stub` | sub-workflow | stub for TikTok / YouTube / Instagram |
 | `20_analytics` | cron 22:00 | Shlink + Pinterest Analytics → metrics, persona A/B, snapshot to `svf_events` |
-| `21_healthcheck` | cron 08:30 | config, disk, FFmpeg, Shlink, LLM, stuck statuses, media retention |
+| `21_healthcheck` | cron 08:30, `/health` | config, disk, FFmpeg, Shlink, LLM, stuck statuses, media retention |
 | `22_kpi_report` | Mon 09:00, `/stats` | KPI/ROI → Telegram + `media/reports/kpi-*.json` |
 | `90_error_handler` | Error Trigger | Telegram alert + `workflow_error` event |
 
@@ -258,13 +267,14 @@ Product statuses: `new → scripted → rendering → awaiting_approval → publ
 | `/stats [days]` (alias `/kpi`) | KPI report for the period, default 7 days (1–365) |
 | `/revenue <amount> [#P<id>]` | record revenue (from the Amazon PartnerNet report) → ROI |
 | `/pin #P<id> <url>` | link a manually published pin (`manual` mode) |
+| `/health` | run the healthcheck now: config, disk, FFmpeg, Shlink, LLM, stuck products |
 | `/help` | list of commands |
 
-The bot only replies to the chat `SVF_TELEGRAM_ADMIN_CHAT_ID` (filter in the trigger itself + check in code).
+The bot only replies to the chat `SVF_TELEGRAM_ADMIN_CHAT_ID` (filter in the trigger itself + check in code). ✅/❌ are buttons inside the chat; only the owner of the private chat or the users in `SVF_TELEGRAM_APPROVER_IDS` may approve (set it for groups, otherwise any member can).
 
 ### KPIs and ROI
 
-Weekly and on `/stats` the following are computed: funnel by status; quality (approval rate, render and publish success rate, median "script → pin" cycle); reach (impressions, views, saves, clicks, CTR); costs (LLM by tokens, VPS, services, manual work); unit economics (cost per video, CPM, CPC, EPC); revenue, profit, **ROI/ROAS**; automation effect (hours and € saved); persona A/B with z-test. The cost model is configured in `.env` (`SVF_COST_*`, `SVF_HOURLY_RATE`, `SVF_MANUAL_MINUTES_PER_VIDEO`, `SVF_BASELINE_*`, `SVF_LLM_PRICE_*`). Formulas live in the `Compute KPIs` Code node (`tools/build_workflows.py`, constant `KPI_COMPUTE`), described in [docs/METRICS.md](docs/METRICS.md). Visualization: [docs/dashboard](docs/dashboard/index.html) with demo data or a real `media/reports/kpi-*.json`.
+Weekly and on `/stats` the following are computed: funnel by status; quality (approval rate, render and publish success rate, median "script → pin" cycle); reach (impressions, views, saves, clicks, CTR); costs (LLM by tokens, VPS, services, manual work); unit economics (cost per video, CPM, CPC, EPC); revenue, profit, **ROI/ROAS**; automation effect (hours and € saved); persona A/B with z-test. The cost model is configured in `.env` (`SVF_COST_*`, `SVF_HOURLY_RATE`, `SVF_MANUAL_MINUTES_PER_VIDEO`, `SVF_BASELINE_*`, `SVF_LLM_PRICE_*`). Formulas live in the `Compute KPIs` Code node (`tools/build_workflows.py`, constant `KPI_COMPUTE`), described in [docs/METRICS.md](docs/METRICS.md). Visualization: [docs/dashboard](docs/dashboard/index.html) with demo data or real `media/reports/kpi-*.json`; several files at once give the weekly trend.
 
 ### Getting started
 
@@ -294,8 +304,8 @@ docker compose exec n8n n8n import:workflow --separate --input=/tmp/workflows
 **Activation order** (n8n 2.x requires sub-workflows to be published before their parent):
 
 1. Run `00 Setup` manually.
-2. Publish **`19 → 11 → 10 → 22 → 02`**.
-3. Then **`01`, `20`, `21`**. `90` is not published (it is attached as the Error Workflow).
+2. Publish **`19 → 11 → 10 → 22 → 21 → 02`**.
+3. Then **`01`, `20`**. `90` is not published (it is attached as the Error Workflow).
 4. First run in `dry_run`: start `01` manually, reply to the bot with a video, `/stats`.
 
 ### Publish modes (`SVF_PUBLISH_MODE`)
@@ -315,13 +325,13 @@ docker compose exec n8n n8n import:workflow --separate --input=/tmp/workflows
 
 | Check | Result |
 |---|---|
-| E2E in real n8n 2.49.8 (Docker) with Telegram/LLM/Shlink/Pinterest mocks | **37/37** |
-| Unit tests of Code nodes and the KPI engine (`node --test`) | **43/43** |
+| E2E in real n8n 2.49.8 (Docker) with Telegram/LLM/Shlink/Pinterest mocks | **42/42** |
+| Unit tests of Code nodes and the KPI engine (`node --test`) | **54/54** |
 | `banner.sh` in sh, dash and the n8n image (busybox) | **26/26** |
 | Node parameters against n8n 2.49.8 descriptions + workflow linter | OK |
 | Real Telegram / Gemini / Shlink / Pinterest APIs | not tested (accounts required) |
 
-E2E covers: setup without duplicates, LLM → `scripted`, wrong webhook secret → 403, FFmpeg 1080×1920, Shlink, preview and approval, Pinterest api (media → S3 → poll → pin), bot commands, analytics, KPI file, healthcheck, broken video → `render_failed`, garbage LLM output → retry, foreign chat ignored.
+E2E covers: setup without duplicates, LLM → `scripted`, wrong webhook secret → 403, FFmpeg 1080×1920, Shlink, preview, in-chat approval (a stranger's tap is refused), fallback to link buttons and rejection, Pinterest api (media → S3 → poll → pin), bot commands, analytics, KPI file, healthcheck, broken video → `render_failed`, garbage LLM output → retry, foreign chat ignored.
 
 ### Development
 
@@ -342,8 +352,12 @@ New platform: a sub-workflow modelled on `11` (contract `{productId, videoPath, 
 - The Telegram Bot API downloads at most **20 MB** → videos of 15–30 s, 720p+.
 - Video generation is a manual step (free generators have no API).
 - Pinterest trial access = sandbox; public pins require standard access.
-- n8n approval links do not fire for bots (`isbot`) — open them in Telegram or a browser.
+- In-chat approval buttons need a public HTTPS address; otherwise n8n sends link buttons that open in a browser.
 
 Documents (currently in Russian): [CHANGELOG.md](CHANGELOG.md) · [SETUP_GUIDE.md](SETUP_GUIDE.md) · [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md) · [docs/SECURITY.md](docs/SECURITY.md) · [docs/METRICS.md](docs/METRICS.md) · [docs/RUNBOOK.md](docs/RUNBOOK.md) · [docs/adr/](docs/adr/README.md) · [PROJECT_CONTEXT.md](PROJECT_CONTEXT.md) · [HANDOFF.md](HANDOFF.md)
 
 [⬆ back to top](#shoppable-video-factory-n8n)
+
+---
+
+License: [MIT](LICENSE)

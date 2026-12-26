@@ -83,7 +83,7 @@ C:\projects\VideoContentFactory\
 ```bash
 git init && git add -A && git commit -m "Initial import: shoppable video factory v2.0.0"
 make check     # build + lint + unit (43) + banner.sh (26) + demo-данные дашборда — всё зелёное
-make e2e       # опционально, если есть Docker Desktop: 37/37 в живом n8n с моками
+make e2e       # опционально, если есть Docker Desktop: 42/42 в живом n8n с моками
 ```
 
 ---
@@ -260,15 +260,15 @@ ssh user@VPS 'cd /opt/svf \
 
 1. **SVF 00 · Setup** → *Execute workflow* (один раз). Создаются папки медиа и Data Tables `svf_products`, `svf_personas`, `svf_events` + демо-товар и демо-типаж.
    Повторный запуск безопасен: таблицы `createIfNotExists`, демо-строки добавляются только если их нет.
-2. Опубликовать (n8n 2.x: sub-workflow раньше родителя): `SVF 19 → 11 → 10 → 22 → 02`, затем `SVF 01`, `SVF 20`, `SVF 21`. `SVF 90` публиковать не нужно (Error Workflow работает и так).
+2. Опубликовать (n8n 2.x: sub-workflow раньше родителя): `SVF 19 → 11 → 10 → 22 → 21 → 02`, затем `SVF 01`, `SVF 20`. `SVF 90` публиковать не нужно (Error Workflow работает и так).
    При активации `02` n8n регистрирует Telegram webhook → нужен рабочий HTTPS.
 3. **SVF 01 · Script generator** → *Execute workflow* вручную.
 4. 👤 В Telegram придут сообщения с `#P<id>`: промпт для кадра и промпт для видео.
 5. 👤 Для теста не обязательно генерировать в Grok: отправь **любое короткое вертикальное видео** (≤ 20 MB, 5–30 с) **ответом (Reply)** на сообщение с промптом. Или с подписью `#P1`.
 6. Ждёшь 10–60 с (FFmpeg). Бот пришлёт превью с баннером, тексты пина, ссылку и кнопки ✅/❌.
-7. Нажми ✅.
-8. Проверка сервисов: **SVF 21 · Healthcheck** → *Execute workflow* → в Telegram `🟢 Healthcheck` (🟡 «media/music пуста» и «очередь пуста» на старте — нормально).
-9. Отчёт: в боте `/stats 1` → KPI-отчёт с этим роликом в воронке; `/help` — список команд. **SVF 22 · KPI report** → *Execute workflow* пишет `media/reports/kpi-<дата>.json` — его можно открыть в `docs/dashboard/index.html` (кнопка «Открыть отчёт…»).
+7. Нажми ✅ прямо в чате: сообщение сменится на «Approved by …». Если админ-чат — группа, сначала задай `SVF_TELEGRAM_APPROVER_IDS`.
+8. Проверка сервисов: команда `/health` в боте (или **SVF 21 · Healthcheck** → *Execute workflow*) → в Telegram `🟢 Healthcheck` (🟡 «media/music пуста» и «очередь пуста» на старте — нормально).
+9. Отчёт: в боте `/stats 1` → KPI-отчёт с этим роликом в воронке; `/help` — список команд. **SVF 22 · KPI report** → *Execute workflow* пишет `media/reports/kpi-<дата>.json` — его можно открыть в `docs/dashboard/index.html` (кнопка «Berichte öffnen… / Open reports…»; несколько файлов сразу = тренд по неделям; период не 7 дней попадает в имя: `kpi-<дата>-30d.json`).
 
 ---
 
