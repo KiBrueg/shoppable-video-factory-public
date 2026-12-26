@@ -29,13 +29,13 @@
 
 *Mockups generated with Grok Imagine — same visual output the pipeline produces via `scripts/banner.sh` + FFmpeg.*
 
-### 🎬 Demo: first live `dry_run` (2026-12-26)
+### 🎬 Demo
 
 [![Before and after: input video and pipeline output with banner](docs/demo/preview.jpg)](docs/demo/after.mp4)
 
 [▶ Input video](docs/demo/before.mp4) · [▶ Pipeline output with banner and ad label](docs/demo/after.mp4)
 
-*Input generated with Pippit AI. The product card shows the demo product from the setup workflow, so it does not match the outfit. Audio removed.*
+*Same input clip as in the first live `dry_run` (2026-12-26), rendered again with `scripts/banner.sh` and a demo product. Input generated with Pippit AI. The product is a placeholder and differs from the blazer in the video. Audio removed.*
 
 ---
 
