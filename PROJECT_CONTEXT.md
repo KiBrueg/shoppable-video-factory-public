@@ -25,7 +25,7 @@
 | Генерация картинок и видео | **Grok Imagine** (free, ~4 картинки/день), запасные — ChatGPT / Pippit | у бесплатных тарифов нет API → ручной шаг |
 | Тексты (LLM) | Gemini API free tier через OpenAI-совместимый endpoint | подписки Claude Pro и ChatGPT Plus **не дают API** |
 | Монтаж и баннер | FFmpeg на своём VPS (`scripts/banner.sh`) | 0 € |
-| Одобрение | Telegram `sendAndWait` (✅/❌) | human-in-the-loop |
+| Одобрение | Telegram `sendAndWait`, кнопки ✅/❌ в чате (`chatApproval`), круг лиц — `SVF_TELEGRAM_APPROVER_IDS` | human-in-the-loop |
 | Частота | 1 товар в день | лимит Grok и запас на неудачные генерации |
 | Публикация | режимы `dry_run` (по умолчанию) / `manual` / `api` | работает и без одобрения доступа к API Pinterest |
 | Измеримость | журнал `svf_events` + еженедельный KPI-отчёт (воронка, затраты, CPM/CPC, ROI, A/B) | «нет чисел — нет результата»: отчёт для работодателя |
@@ -51,18 +51,18 @@
 |---|---|---|---|
 | `00_setup.json` | `svfSetup00000001` | вручную (идемпотентно) | папки медиа, 3 Data Tables, демо-данные |
 | `01_script_generator.json` | `svfScriptGen0001` | cron 09:00 | товар → типаж → LLM → таблица → промпты; сбой LLM → 3 попытки → `script_failed` |
-| `02_telegram_router.json` | `svfTgRouter00001` | Telegram Trigger | видео → валидация → FFmpeg → ссылка → превью → одобрение → `10`; команды `/stats /revenue /pin /help` |
+| `02_telegram_router.json` | `svfTgRouter00001` | Telegram Trigger | видео → валидация → FFmpeg → ссылка → превью → одобрение → `10`; команды `/stats /revenue /pin /health /help` |
 | `10_publish.json` | `svfPublish000001` | sub-workflow | защита от двойной публикации, fan-out, `publish_failed` |
 | `11_publish_pinterest.json` | `svfPubPinterest1` | sub-workflow | `dry_run` / `manual` / `api` (validate → media → S3 → poll → pin) |
 | `19_publish_stub.json` | `svfPubStub000001` | sub-workflow | заглушка TikTok / YouTube / Instagram |
 | `20_analytics.json` | `svfAnalytics0001` | cron 22:00 | Shlink + Pinterest Analytics → метрики, A/B типажей, снимок |
-| `21_healthcheck.json` | `svfHealthcheck01` | cron 08:30 | конфиг, диск, FFmpeg, Shlink, LLM, зависшие статусы, ретеншн |
+| `21_healthcheck.json` | `svfHealthcheck01` | cron 08:30, `/health` | конфиг, диск, FFmpeg, Shlink, LLM, зависшие статусы, ретеншн |
 | `22_kpi_report.json` | `svfKpiReport0001` | пн 09:00, `/stats` | KPI/ROI → Telegram + `media/reports/kpi-*.json` |
 | `90_error_handler.json` | `svfErrorHandler1` | Error Trigger | алерт + событие `workflow_error` |
 
 - **Контракт публикации:** вход `{productId, videoPath, title, description, link}` → выход `{platform, status, postId, postUrl}`.
 - **Новая платформа:** sub-workflow по образцу `11` + правило в Switch (`10`) + `IMPLEMENTED` в Fan-out + имя в `SVF_PLATFORMS`.
-- **Публикация в n8n 2.x:** sub-workflow раньше родителя: `19 → 11 → 10 → 22 → 02`, затем `01, 20, 21`; `90` не публикуется.
+- **Публикация в n8n 2.x:** sub-workflow раньше родителя: `19 → 11 → 10 → 22 → 21 → 02`, затем `01, 20`; `90` не публикуется.
 
 **Статусы товара:** `new → scripted → rendering → awaiting_approval → published | published_manual | published_dry_run`; ветки: `script_failed`, `render_failed`, `rejected`, `publish_failed` (из трёх последних можно прислать новое видео).
 
@@ -102,23 +102,25 @@
 **Готово:** 10 workflow, `banner.sh`, `healthcheck.sh`, генератор + линтер + валидатор, юнит/интеграционные/E2E-тесты, CI, Docker-стек, KPI/ROI, README v2 (бейджи CI/тестов, команды бота, KPI, порядок импорта), `docs/ARCHITECTURE.md` (Mermaid: контекст, связи workflow, sequence товар→пин, статусная машина, ER таблиц, границы доверия, деплой, CI/CD, ADR-таблица), `docs/SECURITY.md` (STRIDE, ротация, чек-лист деплоя), `docs/METRICS.md` (формулы KPI, A/B, пример отчёта). С 2026-11-27 также: `docs/RUNBOOK.md` (симптом → диагноз → команды: n8n/Telegram/FFmpeg/Shlink/Pinterest/диск/статусы, перезапуск, обновление, откат, бэкап/restore, плановые работы), `scripts/backup.sh`, `docs/dashboard/` (статический KPI-дашборд на Chart.js, демо-данные генерирует `tools/demo_kpi.js` через production-код `Compute KPIs`, можно открыть реальный отчёт из `media/reports/`; скриншот в README), `docs/adr/0001–0005` (MADR), `deploy/Caddyfile.example` и `deploy/nginx.conf.example` (Shlink `/rest/*` закрыт, `limit_req`), SETUP_GUIDE v2 (импорт `build/workflows` с солью, новые переменные KPI, прокси Shlink, шаги Healthcheck/`/stats`).
 
 **Проверено (2026-11-27):**
-- E2E в настоящем n8n 2.49.8 (Docker) с моками Telegram/LLM/Shlink/Pinterest — 37/37: setup ×2 без дублей, LLM → scripted, webhook-секрет (403 при неверном), FFmpeg 1080×1920, Shlink, превью, одобрение по ссылке, Pinterest api (media → S3 → poll → pin), команды бота, аналитика, KPI-файл, healthcheck, битое видео → `render_failed`, мусор от LLM → повтор, чужой чат игнорируется;
+- E2E в настоящем n8n 2.49.8 (Docker) с моками Telegram/LLM/Shlink/Pinterest — 42/42: setup ×2 без дублей, LLM → scripted, webhook-секрет (403 при неверном), FFmpeg 1080×1920, Shlink, превью, одобрение по ссылке, Pinterest api (media → S3 → poll → pin), команды бота, аналитика, KPI-файл, healthcheck, битое видео → `render_failed`, мусор от LLM → повтор, чужой чат игнорируется;
 - Data Tables в рантайме; `banner.sh` в образе n8n (busybox) и в sh/dash;
-- 43 юнит-теста; валидация нод; `docker compose config`.
+- 54 юнит-теста; валидация нод; `docker compose config`.
+
+**Добавлено 2026-12-26:** `/health` в боте (`02` → `21`, порядок публикации изменился: `21` до `02`); одобрение кнопками в чате; дашборд читает реальные отчёты SVF 22 (раньше отклонял их: файл — массив) и строит тренд по неделям (`docs/dashboard/reports.js`); отчёты с периодом ≠ 7 дней пишутся в `kpi-<дата>-<N>d.json` и не затирают недельные; e2e идёт через TLS-прокси, как на VPS.
 
 **Не проверено:** реальные Telegram, Gemini, Shlink, Pinterest API; сборка `docker/Dockerfile` с apt (в песочнице не было HTTP-прокси для apt — проверен эквивалентный образ); `scripts/backup.sh` не запускался с живым Docker (в песочнице нет демона; проверены аргументы и ShellCheck); дашборд проверен в Chromium (light/dark/390 px); Mermaid-диаграммы не прогонялись через рендерер (проверить на GitHub).
 
-**Ограничения:** Telegram Bot API до 20 MB; ручной шаг генерации в Grok; Pinterest trial = sandbox; ссылки одобрения не срабатывают для ботов (защита n8n).
+**Ограничения:** Telegram Bot API до 20 MB; ручной шаг генерации в Grok; Pinterest trial = sandbox; кнопки одобрения в чате требуют публичного HTTPS (иначе n8n шлёт ссылки).
 
 ## 8. Следующие шаги
 
-См. `HANDOFF.md` §3–4: локальная проверка → деплой (`make prod-build`, порядок публикации) → `dry_run` → GitHub + CI + демо-видео → оставшиеся TODO (команда `/health`, одобрение прямо в чате) → TikTok.
+См. `HANDOFF.md` §3–4: локальная проверка → деплой (`make prod-build`, порядок публикации) → `dry_run` → GitHub + CI + демо-видео → TikTok. Код из TODO закрыт 2026-12-26; следующий шаг — этап B, деплой на VPS (нужны доступ и токены владельца).
 
 ## 9. Как работать с репозиторием
 
 ```bash
 make build      # python3 tools/build_workflows.py — JSON генерируются отсюда
-make lint test  # линтер workflow + shellcheck + 43 юнит-теста
+make lint test  # линтер workflow + shellcheck + 54 юнит-теста
 make test-banner
 make e2e        # нужен Docker + ffmpeg
 make validate   # сверка с описаниями нод n8n 2.49.8

@@ -33,7 +33,7 @@ docker stats --no-stream                # память/CPU
 
 | Источник | Когда | Что сообщает |
 |---|---|---|
-| `SVF 21 · Healthcheck` | каждый день 08:30 + ручной запуск (*Execute workflow*) | конфиг, диск, FFmpeg, шрифт, Shlink, LLM, зависшие статусы, очередь. Пишет в Telegram только при ❌, при ручном запуске — всегда |
+| `SVF 21 · Healthcheck` | каждый день 08:30 + `/health` в боте + ручной запуск (*Execute workflow*) | конфиг, диск, FFmpeg, шрифт, Shlink, LLM, зависшие статусы, очередь. Пишет в Telegram только при ❌, при `/health` и ручном запуске — всегда |
 | `SVF 90 · Error handler` | при любом падении `01/02/10/11/20/21/22` | `🔥 <workflow> · Node · Error` + ссылка на execution |
 | `/stats [дней]` в боте | по запросу | воронка, `*_failed`, ошибки workflow за период |
 | `svf_events` (Data Table) | всегда | журнал `workflow_error`, `*_failed`, `healthcheck` с деталями |
@@ -41,7 +41,7 @@ docker stats --no-stream                # память/CPU
 
 Значки отчёта Healthcheck: 🟢 всё ок · 🟡 предупреждения (диск ≥ 80 %, пустая очередь, нет музыки, `script_failed`) · 🔴 проблемы (диск ≥ 90 %, нет записи в media, нет FFmpeg/шрифта, Shlink/LLM недоступны, товар завис в `rendering` > 1 ч).
 
-> Отдельной команды `/health` в боте нет: здоровье проверяется ручным запуском `SVF 21` из UI или по ежедневному отчёту. Добавление `/health` — в TODO (`HANDOFF.md`).
+> `/health` запускает тот же `SVF 21`, включая чистку старых raw/img по `SVF_MEDIA_RETENTION_DAYS`. Если бот молчит на `/health`, проверь n8n и webhook (§2.1): сама команда идёт через них.
 
 ### Порядок разбора любого инцидента
 
@@ -134,8 +134,11 @@ Bot API скачивает ≤ 20 MB. Сжать перед отправкой (
 
 ### 2.4. Кнопки ✅/❌ не срабатывают / «ссылка устарела»
 
-- Ссылки одобрения `sendAndWait` живут **24 ч** (`resumeAmount: 24 hours`). После — execution завершается, товар остаётся `awaiting_approval`. Повторить: отправить видео ещё раз ответом на `#P<id>`… статус не позволит (идемпотентность) → вручную в Data Table `status = scripted`, затем видео заново.
-- Ссылки открывать в Telegram/браузере: превью-боты (`isbot`) n8n игнорирует.
+- Кнопки живут **24 ч** (`resumeAmount: 24 hours`). После этого товар получает `rejected` с `error = approval timeout (24h)`: пришли видео заново ответом на `#P<id>`.
+- `Нет прав на одобрение публикации`: нажал не тот пользователь. В группе перечисли user id в `SVF_TELEGRAM_APPROVER_IDS` и пересоздай контейнер (`docker compose up -d n8n`).
+- Нажатие без реакции: Telegram → триггер `02` → `https://<N8N_HOST>/webhook-waiting-telegram`. Контейнер должен достучаться до собственного публичного адреса: `dc exec n8n wget -S -O- https://<N8N_HOST>/healthz`. Прокси не должен резать `/webhook-waiting*`.
+- `The Telegram Trigger claiming this bot was activated before one-tap approval support`: перепубликуй `02`, чтобы webhook подписался на `callback_query`.
+- Вместо кнопок пришли ссылки: n8n не считает адрес публичным (`WEBHOOK_URL` не https или localhost) либо `getWebhookInfo` не ответил. Это штатный откат, ссылки рабочие; открывать в браузере, ботов (`isbot`) n8n игнорирует.
 
 ---
 
@@ -198,7 +201,7 @@ Amazon-товары Shlink не используют никогда (прави�
 | Статус | Сколько — уже проблема | Почему бывает | Исправление |
 |---|---|---|---|
 | `rendering` | > 1 ч (🔴 в Healthcheck) | контейнер перезапущен во время рендера | `status = scripted` в Data Table → прислать видео заново |
-| `awaiting_approval` | > 24 ч | истекло ожидание ✅/❌ | `status = scripted` → видео заново (§2.4) |
+| `awaiting_approval` | > 24 ч | execution прерван (рестарт, удаление); обычный таймаут сам ставит `rejected` | `status = scripted` → видео заново (§2.4) |
 | `scripted` | > 72 ч (🟡) | не сгенерировано видео в Grok | сделать видео или `status = rejected` |
 | `script_failed` | сразу | 3 неудачи LLM | §3.1 |
 
@@ -236,7 +239,7 @@ Amazon-товары Shlink не используют никогда (прави�
 | `Execute Command node is disabled` / `Unrecognized node type` | `NODES_EXCLUDE="[]"` не применился → `dc up -d --force-recreate n8n` |
 | `access to env vars denied` | `N8N_BLOCK_ENV_ACCESS_IN_NODE=false` → `--force-recreate` |
 | `Access to the file is not allowed` | путь вне `N8N_RESTRICT_FILE_ACCESS_TO=/data/media` |
-| `Workflow could not be activated: sub-workflow is not published` | порядок публикации: `19 → 11 → 10 → 22 → 02`, затем `01, 20, 21` |
+| `Workflow could not be activated: sub-workflow is not published` | порядок публикации: `19 → 11 → 10 → 22 → 21 → 02`, затем `01, 20` |
 | `Credential with name … not found` | имена Credentials точные: `SVF Telegram Bot`, `SVF LLM API Key`, `SVF Shlink API Key`, `SVF Pinterest Token` |
 | `\r: not found` в `banner.sh` | CRLF: `sed -i 's/\r$//' scripts/*.sh` (в git уже `eol=lf`) |
 
@@ -264,7 +267,7 @@ make prod-build                        # build/workflows с новой соль�
 dc cp build/workflows n8n:/tmp/workflows
 dc exec n8n n8n import:workflow --separate --input=/tmp/workflows
 ```
-Затем в UI перепубликовать в порядке `19 → 11 → 10 → 22 → 02`, `01, 20, 21`. Новая соль меняет webhook-пути и секрет Telegram — перепубликация `02` перерегистрирует webhook сама.
+Затем в UI перепубликовать в порядке `19 → 11 → 10 → 22 → 21 → 02`, `01, 20`. Новая соль меняет webhook-пути и секрет Telegram — перепубликация `02` перерегистрирует webhook сама.
 
 ### 5.3. Обновление n8n
 

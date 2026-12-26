@@ -12,7 +12,8 @@ const MEDIA = process.argv[3] || path.join(__dirname, '.media');
 let calls = [];
 let msgId = 100;
 const mediaPolls = {};
-const mode = { llm: 'ok' };   // POST /__mode {"llm":"garbage"} — сломанный ответ LLM
+const mode = { llm: 'ok', webhookInfo: 'ok' };   // POST /__mode {"llm":"garbage"} — сломанный ответ LLM; {"webhookInfo":"fail"} — сбой getWebhookInfo
+let webhook = { url: '', allowed_updates: [] };  // как у Telegram: один webhook на бота
 
 const json = (res, code, body) => { res.writeHead(code, { 'content-type': 'application/json' }); res.end(JSON.stringify(body)); };
 const tgOk = result => ({ ok: true, result });
@@ -33,8 +34,10 @@ function handle(req, res, body) {
   let m = p.match(/^\/bot[^/]+\/(\w+)$/);
   if (m) {
     const method = m[1];
-    if (['setWebhook', 'deleteWebhook'].includes(method)) return json(res, 200, tgOk(true));
-    if (method === 'getWebhookInfo') return json(res, 200, tgOk({ url: '', allowed_updates: [] }));
+    if (method === 'setWebhook') { webhook = { url: parsed?.url ?? '', allowed_updates: parsed?.allowed_updates ?? [] }; return json(res, 200, tgOk(true)); }
+    if (method === 'deleteWebhook') { webhook = { url: '', allowed_updates: [] }; return json(res, 200, tgOk(true)); }
+    if (method === 'getWebhookInfo') return mode.webhookInfo === 'fail' ? json(res, 500, { ok: false, error_code: 500, description: 'mock failure' }) : json(res, 200, tgOk(webhook));
+    if (['answerCallbackQuery', 'editMessageText', 'editMessageReplyMarkup'].includes(method)) return json(res, 200, tgOk(true));
     if (method === 'getMe') return json(res, 200, tgOk({ id: 1, is_bot: true, username: 'svf_test_bot' }));
     if (method === 'getFile') {
       const broken = parsed?.file_id === 'broken' || u.searchParams.get('file_id') === 'broken';

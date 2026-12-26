@@ -4,7 +4,7 @@
   "nodes": [
     {
       "parameters": {
-        "content": "## 02 Telegram router\nВидео (ответ на промпт или подпись `#P<id>`) → валидация → баннер FFmpeg (+ лицензированная музыка) → ссылка (Amazon — прямая с тегом, остальные — Shlink, при сбое Shlink — длинная ссылка) → превью → ✅/❌ → **SVF 10 · Publish**.\nКоманды: `/stats [дней]`, `/revenue <сумма> [#P<id>]`, `/pin #P<id> <url>`, `/help`.\nДоступ — только чат из `SVF_TELEGRAM_ADMIN_CHAT_ID` (фильтр в триггере + проверка в коде).",
+        "content": "## 02 Telegram router\nВидео (ответ на промпт или подпись `#P<id>`) → валидация → баннер FFmpeg (+ лицензированная музыка) → ссылка (Amazon — прямая с тегом, остальные — Shlink, при сбое Shlink — длинная ссылка) → превью → ✅/❌ → **SVF 10 · Publish**.\nКоманды: `/stats [дней]`, `/revenue <сумма> [#P<id>]`, `/pin #P<id> <url>`, `/health`, `/help`.\n✅/❌ — кнопки прямо в чате (нужен публичный HTTPS, иначе n8n сам шлёт кнопки-ссылки).\nДоступ — только чат из `SVF_TELEGRAM_ADMIN_CHAT_ID` (фильтр в триггере + проверка в коде).",
         "width": 640,
         "height": 280,
         "color": 7
@@ -21,7 +21,8 @@
     {
       "parameters": {
         "updates": [
-          "message"
+          "message",
+          "callback_query"
         ],
         "additionalFields": {
           "download": true,
@@ -46,7 +47,7 @@
     },
     {
       "parameters": {
-        "jsCode": "// Единственная точка входа из Telegram (у бота может быть только один webhook).\n// Проверяем отправителя, определяем действие: video | revenue | pin | stats | help | reply | ignore.\nconst msg = $json.message ?? {};\nconst adminChat = String($env.SVF_TELEGRAM_ADMIN_CHAT_ID ?? '').trim();\nconst chatId = String(msg.chat?.id ?? '');\nconst own = String(msg.text ?? msg.caption ?? '').trim();\nconst ctx = [msg.caption, msg.text, msg.reply_to_message?.text, msg.reply_to_message?.caption]\n  .filter(Boolean).join('\\n');\nconst pid = s => { const m = String(s).match(/#P(\\d{1,9})\\b/i); return m ? Number(m[1]) : null; };\nconst bin = $input.item.binary ?? {};\nconst file = msg.video ?? msg.animation ?? msg.document ?? null;\nconst isVideo = Boolean(msg.video || msg.animation ||\n  (msg.document && /^video\\//i.test(String(msg.document.mime_type ?? ''))));\nconst MAX_BYTES = 20 * 1024 * 1024;   // лимит скачивания Telegram Bot API\nconst HELP = 'Пришли видео ответом на сообщение с промптом (или с подписью #P<id>). Команды: /stats [дней], /revenue <сумма> [#P<id>], /pin #P<id> <ссылка на пин>, /help';\n\nconst out = { action: 'reply', reason: '', productId: null, chatId };\nif (!adminChat || chatId !== adminChat) {\n  out.action = 'ignore'; out.reason = 'unauthorized chat';\n} else if (!file && own.startsWith('/')) {\n  const [cmdRaw, ...args] = own.split(/\\s+/);\n  const cmd = cmdRaw.toLowerCase().replace(/@\\w+$/, '');\n  if (cmd === '/revenue') {\n    const amount = Number(String(args[0] ?? '').replace(',', '.'));\n    if (!Number.isFinite(amount) || amount <= 0 || amount > 100000) out.reason = 'Формат: /revenue 12,34 [#P<id>] [заметка]';\n    else Object.assign(out, {\n      action: 'revenue', amount: Math.round(amount * 100) / 100, productId: pid(own),\n      note: args.slice(1).filter(a => !/^#P\\d+$/i.test(a)).join(' ').slice(0, 200),\n    });\n  } else if (cmd === '/pin') {\n    const id = pid(own);\n    const m = own.match(/pinterest\\.[a-z.]+\\/pin\\/(\\d{6,25})/i) || own.match(/(?:^|\\s)(\\d{6,25})(?:\\s|$)/);\n    if (!id || !m) out.reason = 'Формат: /pin #P<id> https://www.pinterest.com/pin/<pin_id>/';\n    else Object.assign(out, { action: 'pin', productId: id, pinId: m[1] });\n  } else if (cmd === '/stats' || cmd === '/kpi') {\n    const d = parseInt(args[0], 10);\n    Object.assign(out, { action: 'stats', days: d > 0 && d <= 365 ? d : 7 });\n  } else {\n    Object.assign(out, { action: 'help', reason: HELP });   // /start, /help, неизвестная команда\n  }\n} else if (!file) {\n  out.reason = HELP;\n} else if (!isVideo) {\n  out.reason = 'Это не видео. Нужен mp4/mov в формате 9:16.';\n} else if (Number(file.file_size || 0) > MAX_BYTES) {\n  out.reason = 'Файл больше 20 MB (лимит Telegram Bot API). Сожми или укороти ролик.';\n} else if (!pid(ctx)) {\n  out.reason = 'Не нашёл #P<id>: отправь видео ответом (Reply) на сообщение с промптом или добавь подпись #P<id>.';\n} else if (!bin.data) {\n  out.reason = 'Не удалось получить файл из Telegram. Попробуй отправить ещё раз.';\n} else {\n  Object.assign(out, { action: 'video', productId: pid(ctx),\n    fileSize: Number(file.file_size || 0), duration: Number(file.duration || 0) });\n}\nreturn { json: out, binary: out.action === 'video' ? bin : {} };",
+        "jsCode": "// Единственная точка входа из Telegram (у бота может быть только один webhook).\n// Проверяем отправителя, определяем действие: video | revenue | pin | stats | health | help | reply | ignore.\nconst msg = $json.message ?? {};\nconst adminChat = String($env.SVF_TELEGRAM_ADMIN_CHAT_ID ?? '').trim();\nconst chatId = String(msg.chat?.id ?? '');\nconst own = String(msg.text ?? msg.caption ?? '').trim();\nconst ctx = [msg.caption, msg.text, msg.reply_to_message?.text, msg.reply_to_message?.caption]\n  .filter(Boolean).join('\\n');\nconst pid = s => { const m = String(s).match(/#P(\\d{1,9})\\b/i); return m ? Number(m[1]) : null; };\nconst bin = $input.item.binary ?? {};\nconst file = msg.video ?? msg.animation ?? msg.document ?? null;\nconst isVideo = Boolean(msg.video || msg.animation ||\n  (msg.document && /^video\\//i.test(String(msg.document.mime_type ?? ''))));\nconst MAX_BYTES = 20 * 1024 * 1024;   // лимит скачивания Telegram Bot API\nconst HELP = 'Пришли видео ответом на сообщение с промптом (или с подписью #P<id>). Команды: /stats [дней], /revenue <сумма> [#P<id>], /pin #P<id> <ссылка на пин>, /health, /help';\n\nconst out = { action: 'reply', reason: '', productId: null, chatId };\nif (!adminChat || chatId !== adminChat) {\n  out.action = 'ignore'; out.reason = 'unauthorized chat';\n} else if (!file && own.startsWith('/')) {\n  const [cmdRaw, ...args] = own.split(/\\s+/);\n  const cmd = cmdRaw.toLowerCase().replace(/@\\w+$/, '');\n  if (cmd === '/revenue') {\n    const amount = Number(String(args[0] ?? '').replace(',', '.'));\n    if (!Number.isFinite(amount) || amount <= 0 || amount > 100000) out.reason = 'Формат: /revenue 12,34 [#P<id>] [заметка]';\n    else Object.assign(out, {\n      action: 'revenue', amount: Math.round(amount * 100) / 100, productId: pid(own),\n      note: args.slice(1).filter(a => !/^#P\\d+$/i.test(a)).join(' ').slice(0, 200),\n    });\n  } else if (cmd === '/pin') {\n    const id = pid(own);\n    const m = own.match(/pinterest\\.[a-z.]+\\/pin\\/(\\d{6,25})/i) || own.match(/(?:^|\\s)(\\d{6,25})(?:\\s|$)/);\n    if (!id || !m) out.reason = 'Формат: /pin #P<id> https://www.pinterest.com/pin/<pin_id>/';\n    else Object.assign(out, { action: 'pin', productId: id, pinId: m[1] });\n  } else if (cmd === '/stats' || cmd === '/kpi') {\n    const d = parseInt(args[0], 10);\n    Object.assign(out, { action: 'stats', days: d > 0 && d <= 365 ? d : 7 });\n  } else if (cmd === '/health') {\n    out.action = 'health';\n  } else {\n    Object.assign(out, { action: 'help', reason: HELP });   // /start, /help, неизвестная команда\n  }\n} else if (!file) {\n  out.reason = HELP;\n} else if (!isVideo) {\n  out.reason = 'Это не видео. Нужен mp4/mov в формате 9:16.';\n} else if (Number(file.file_size || 0) > MAX_BYTES) {\n  out.reason = 'Файл больше 20 MB (лимит Telegram Bot API). Сожми или укороти ролик.';\n} else if (!pid(ctx)) {\n  out.reason = 'Не нашёл #P<id>: отправь видео ответом (Reply) на сообщение с промптом или добавь подпись #P<id>.';\n} else if (!bin.data) {\n  out.reason = 'Не удалось получить файл из Telegram. Попробуй отправить ещё раз.';\n} else {\n  Object.assign(out, { action: 'video', productId: pid(ctx),\n    fileSize: Number(file.file_size || 0), duration: Number(file.duration || 0) });\n}\nreturn { json: out, binary: out.action === 'video' ? bin : {} };",
         "mode": "runOnceForEachItem"
       },
       "id": "6b87a42a-5aeb-5ca2-835f-90875f007f9d",
@@ -168,6 +169,30 @@
                 },
                 "conditions": [
                   {
+                    "id": "847a2653-1dc6-5164-a530-ed36c3b061ad",
+                    "leftValue": "={{ $json.action }}",
+                    "operator": {
+                      "type": "string",
+                      "operation": "equals"
+                    },
+                    "rightValue": "health"
+                  }
+                ],
+                "combinator": "and"
+              },
+              "renameOutput": true,
+              "outputKey": "health"
+            },
+            {
+              "conditions": {
+                "options": {
+                  "caseSensitive": true,
+                  "leftValue": "",
+                  "typeValidation": "loose",
+                  "version": 2
+                },
+                "conditions": [
+                  {
                     "id": "bd8eee73-9471-5d97-92cf-7ef8496211c5",
                     "leftValue": "={{ $json.action }}",
                     "operator": {
@@ -230,7 +255,7 @@
       "typeVersion": 1,
       "position": [
         660,
-        700
+        980
       ]
     },
     {
@@ -703,6 +728,10 @@
             "disapproveLabel": "❌ Reject"
           }
         },
+        "chatApproval": true,
+        "approverIds": "={{ String($env.SVF_TELEGRAM_APPROVER_IDS || '').trim() || (/^\\d+$/.test(String($env.SVF_TELEGRAM_ADMIN_CHAT_ID || '').trim()) ? String($env.SVF_TELEGRAM_ADMIN_CHAT_ID).trim() : '') }}",
+        "unauthorizedReplyText": "Нет прав на одобрение публикации.",
+        "postDecisionBehavior": "showOutcome",
         "options": {
           "appendAttribution": false,
           "limitWaitTime": {
@@ -1288,7 +1317,48 @@
       "typeVersion": 1.2,
       "position": [
         660,
-        480
+        500
+      ]
+    },
+    {
+      "parameters": {
+        "workflowId": {
+          "__rl": true,
+          "mode": "id",
+          "value": "svfHealthcheck01"
+        },
+        "workflowInputs": {
+          "mappingMode": "defineBelow",
+          "value": {
+            "source": "telegram"
+          },
+          "matchingColumns": [],
+          "schema": [
+            {
+              "id": "source",
+              "displayName": "source",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "canBeUsedToMatch": true,
+              "type": "string",
+              "removed": false
+            }
+          ],
+          "attemptToConvertTypes": false,
+          "convertFieldsToString": true
+        },
+        "options": {
+          "waitForSubWorkflow": true
+        }
+      },
+      "id": "86b1888d-e220-52c7-b2e2-bf9b2056aaf3",
+      "name": "Healthcheck (SVF 21)",
+      "type": "n8n-nodes-base.executeWorkflow",
+      "typeVersion": 1.2,
+      "position": [
+        660,
+        660
       ]
     },
     {
@@ -1307,7 +1377,7 @@
       "typeVersion": 1.2,
       "position": [
         660,
-        600
+        820
       ],
       "credentials": {
         "telegramApi": {
@@ -1367,6 +1437,13 @@
         [
           {
             "node": "KPI report (SVF 22)",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Healthcheck (SVF 21)",
             "type": "main",
             "index": 0
           }

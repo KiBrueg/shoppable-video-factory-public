@@ -62,6 +62,7 @@ flowchart LR
   W10 -->|pinterest| W11
   W10 -->|прочие| W19
   W02 -->|/stats| W22
+  W02 -->|/health| W21
   KPIcron[пн 09:00] --> W22
   W01 & W02 & W10 & W11 & W20 & W21 & W22 -.->|ошибка| W90
 ```
@@ -75,11 +76,11 @@ flowchart LR
 | `svfPubPinterest1` | 11 Pinterest | контракт `10` → `{platform:'pinterest', ...}` |
 | `svfPubStub000001` | 19 Stub | контракт `10` → `status: 'skipped'` |
 | `svfAnalytics0001` | 20 Analytics | опубликованные товары → метрики + `metrics_snapshot` |
-| `svfHealthcheck01` | 21 Healthcheck | — → отчёт о здоровье, ретеншн медиа |
+| `svfHealthcheck01` | 21 Healthcheck | cron, вручную или `/health` → отчёт о здоровье, ретеншн медиа |
 | `svfKpiReport0001` | 22 KPI report | `{days}` → Telegram + `media/reports/kpi-*.json` |
 | `svfErrorHandler1` | 90 Error handler | Error Trigger → алерт + `workflow_error` |
 
-Фиксированные ID дают рабочие ссылки `Execute Workflow` и `errorWorkflow` сразу после импорта. Порядок публикации в n8n 2.x: `19 → 11 → 10 → 22 → 02`, затем `01, 20, 21`.
+Фиксированные ID дают рабочие ссылки `Execute Workflow` и `errorWorkflow` сразу после импорта. Порядок публикации в n8n 2.x: `19 → 11 → 10 → 22 → 21 → 02`, затем `01, 20`.
 
 ## 3. Поток данных от товара до пина
 
@@ -118,8 +119,8 @@ sequenceDiagram
     W02->>SH: короткая ссылка + UTM (не для Amazon)
     Note over W02,SH: сбой Shlink → длинная ссылка
     W02->>DT: status=awaiting_approval
-    W02->>TG: превью + ✅/❌ (sendAndWait)
-    TG-->>W02: ✅
+    W02->>TG: превью + кнопки ✅/❌ в чате (sendAndWait, chatApproval)
+    TG-->>W02: callback_query ✅ (только approverIds)
     W02->>W10: контракт публикации
     W10->>DT: guard: уже опубликован? → стоп
     W10->>P: (api) media → S3 upload → poll → create pin
@@ -280,7 +281,7 @@ flowchart LR
   push --> mediaj[media]
   push --> secrets
   subgraph GA[GitHub Actions]
-    static["static<br/>генерация актуальна (git diff)<br/>lint · 43 unit · validate n8n 2.49.8<br/>ShellCheck · compose config"]
+    static["static<br/>генерация актуальна (git diff)<br/>lint · 54 unit · validate n8n 2.49.8<br/>ShellCheck · compose config"]
     mediaj["media<br/>banner.sh: sh + dash (26)"]
     e2e["e2e<br/>n8n в Docker + моки API (37)"]
     secrets["secrets<br/>gitleaks"]
@@ -288,7 +289,7 @@ flowchart LR
     mediaj --> e2e
   end
   e2e -->|зелёный| rel[make prod-build<br/>соль → build/workflows]
-  rel -->|n8n import:workflow<br/>публикация 19→11→10→22→02→01,20,21| vps[(VPS)]
+  rel -->|n8n import:workflow<br/>публикация 19→11→10→22→21→02→01,20| vps[(VPS)]
 ```
 
 Деплой ручной и осознанный: соль для webhook-секрета генерируется на месте (`openssl rand`), `build/` не попадает в git. Автодеплой не делается — портфолио-масштаб, а импорт затрагивает рабочий n8n.
