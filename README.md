@@ -4,6 +4,7 @@
 
 [![CI](https://github.com/KiBrueg/shoppable-video-factory/actions/workflows/ci.yml/badge.svg)](https://github.com/KiBrueg/shoppable-video-factory/actions/workflows/ci.yml)
 ![E2E](https://img.shields.io/badge/e2e-37%2F37-brightgreen)
+![First dry_run](https://img.shields.io/badge/first%20live%20dry__run-2026--12--26-brightgreen)
 ![Unit tests](https://img.shields.io/badge/unit-43%2F43-brightgreen)
 ![banner.sh](https://img.shields.io/badge/banner.sh-26%2F26-brightgreen)
 ![n8n](https://img.shields.io/badge/n8n-2.49.8-EA4B71)
@@ -159,7 +160,8 @@ docker compose exec n8n n8n import:workflow --separate --input=/tmp/workflows
 | Unit-Tests der Code-Nodes und der KPI-Engine (`node --test`) | **43/43** |
 | `banner.sh` in sh, dash und im n8n-Image (busybox) | **26/26** |
 | Node-Parameter gegen die Beschreibungen von n8n 2.49.8 + Workflow-Linter | OK |
-| Echte Telegram- / Gemini- / Shlink- / Pinterest-APIs | nicht getestet (Konten erforderlich) |
+| Erster echter Durchlauf in `dry_run` (26.12.2026, Docker auf einem Windows-Laptop) | **erfolgreich**: Produkt → Texte → Video per Telegram → FFmpeg-Banner (1080×1920, ca. 10 s) → Shlink-Kurzlink → Vorschau → Freigabe → `published_dry_run` |
+| Echte Pinterest-API und LLM-Texte | noch nicht getestet; der Durchlauf nutzte Textvorlagen statt eines LLM |
 
 E2E deckt ab: Setup ohne Duplikate, LLM → `scripted`, falsches Webhook-Secret → 403, FFmpeg 1080×1920, Shlink, Vorschau und Freigabe, Pinterest api (media → S3 → poll → pin), Bot-Befehle, Analytics, KPI-Datei, Healthcheck, defektes Video → `render_failed`, unbrauchbare LLM-Antwort → Wiederholung, fremder Chat wird ignoriert.
 
@@ -319,7 +321,8 @@ docker compose exec n8n n8n import:workflow --separate --input=/tmp/workflows
 | Unit tests of Code nodes and the KPI engine (`node --test`) | **43/43** |
 | `banner.sh` in sh, dash and the n8n image (busybox) | **26/26** |
 | Node parameters against n8n 2.49.8 descriptions + workflow linter | OK |
-| Real Telegram / Gemini / Shlink / Pinterest APIs | not tested (accounts required) |
+| First real `dry_run` (26 Dec 2026, Docker on a Windows laptop) | **passed**: product → texts → video via Telegram → FFmpeg banner (1080×1920, about 10 s) → Shlink short link → preview → approval → `published_dry_run` |
+| Real Pinterest API and LLM texts | not tested yet; this run used template texts instead of an LLM |
 
 E2E covers: setup without duplicates, LLM → `scripted`, wrong webhook secret → 403, FFmpeg 1080×1920, Shlink, preview and approval, Pinterest api (media → S3 → poll → pin), bot commands, analytics, KPI file, healthcheck, broken video → `render_failed`, garbage LLM output → retry, foreign chat ignored.
 
