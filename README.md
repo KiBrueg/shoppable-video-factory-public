@@ -35,7 +35,7 @@
 
 [▶ Input video](docs/demo/before.mp4) · [▶ Pipeline output with banner and ad label](docs/demo/after.mp4)
 
-*Same input clip as in the first live `dry_run` (2026-12-26), rendered again with `scripts/banner.sh` and a demo product. Input generated with Pippit AI. The product is a placeholder and differs from the blazer in the video. Audio removed.*
+*Output of the second live `dry_run` (27 Dec 2026, product `#P2`): sent to the Telegram bot, rendered by FFmpeg, approved with one tap, status `published_dry_run`. Input generated with Pippit AI. The product is a placeholder and differs from the blazer in the video. Audio removed.*
 
 ---
 
